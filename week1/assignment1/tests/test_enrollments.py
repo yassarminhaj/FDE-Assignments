@@ -608,15 +608,34 @@ def client(csv_file):
 def test_route_list_all(client):
     response = client.get("/enrollments")
     assert response.status_code == 200
-    assert [r["student_name"] for r in response.json()] == ["Arun", "Meena", "Ravi"]
+    body = response.json()
+    assert [r["student_name"] for r in body["items"]] == ["Arun", "Meena", "Ravi"]
+    assert body["count"] == 3
+    assert body["message"] == "3 enrollments found"
 
 
 def test_route_list_with_filters(client, mixed_rows):
     response = client.get("/enrollments", params={"course": "FastAPI", "status": "Active"})
     assert response.status_code == 200
-    assert _ids(response.json()) == ["ID03"]
+    assert _ids(response.json()["items"]) == ["ID03"]
+    assert response.json()["message"] == "1 enrollment found"
     response = client.get("/enrollments", params={"search": "RUN", "course": "Python"})
-    assert _ids(response.json()) == ["ID01", "ID05"]
+    assert _ids(response.json()["items"]) == ["ID01", "ID05"]
+
+
+# Rule 12: an empty list is 200 with a readable message, never 404 (UAT comment 1)
+
+def test_route_list_no_match_returns_200_with_message(client):
+    response = client.get("/enrollments", params={"course": "Java"})
+    assert response.status_code == 200
+    assert response.json() == {"count": 0, "items": [], "message": "No enrollments match the filters"}
+
+
+def test_route_list_empty_store_returns_200_with_message(client):
+    enrollment_service.write_all([])
+    response = client.get("/enrollments")
+    assert response.status_code == 200
+    assert response.json() == {"count": 0, "items": [], "message": "No enrollments found"}
 
 
 def test_route_get_existing(client):

@@ -103,6 +103,20 @@ class Enrollment(BaseModel):
     status: str
 
 
+class EnrollmentList(BaseModel):
+    """Response body for GET /enrollments: the matches, how many, and a readable summary."""
+
+    count: int
+    items: list[Enrollment]
+    message: str
+
+
+def _list_message(count: int, filtered: bool) -> str:
+    if count == 0:
+        return "No enrollments match the filters" if filtered else "No enrollments found"
+    return f"{count} enrollment{'' if count == 1 else 's'} found"
+
+
 # --- App and error mapping --------------------------------------------------
 
 app = FastAPI(title="Student Enrollment API", docs_url=None)
@@ -159,9 +173,12 @@ def _storage_error(request: Request, exc: service.StorageError):
 # lock keeps concurrent CSV access safe.
 
 
-@app.get("/enrollments", response_model=list[Enrollment])
+@app.get("/enrollments", response_model=EnrollmentList)
 def list_enrollments(course: str | None = None, status: str | None = None, search: str | None = None):
-    return service.list_enrollments(course=course, status=status, search=search)
+    # Rule 12: an empty result is still 200; the message says nothing matched.
+    items = service.list_enrollments(course=course, status=status, search=search)
+    filtered = any(value is not None for value in (course, status, search))
+    return {"count": len(items), "items": items, "message": _list_message(len(items), filtered)}
 
 
 @app.get("/enrollments/{enrollment_id}", response_model=Enrollment)

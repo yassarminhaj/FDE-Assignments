@@ -39,6 +39,16 @@ They replaced the original placeholder IDs `101`, `102`, and `103`.
 
    Example: `GET /enrollments?course=FastAPI&status=Active`
 
+   The response is `200 OK` with an object, not a bare list (see rule 12):
+
+   ```json
+   {
+     "count": 1,
+     "items": [{ "enrollment_id": "...", "student_name": "Ravi", "...": "..." }],
+     "message": "1 enrollment found"
+   }
+   ```
+
 2. `GET /enrollments/{enrollment_id}`
    Return the enrollment with the specified ID, or `404 Not Found` if it does
    not exist.
@@ -164,6 +174,13 @@ course's total fee and apply the completion rule below.
     field is rejected with `422 Unprocessable Entity`, and the error names the
     field; it is never silently ignored. This covers misspelled names, such as
     `Status`, and fields the API sets itself, such as `enrollment_id`.
+12. `GET /enrollments` returns `count`, `items`, and `message`. When nothing
+    matches, it still returns `200 OK`, with `count` 0, an empty `items` list,
+    and a `message` saying so: `No enrollments match the filters` when any
+    filter was given, otherwise `No enrollments found`. When there are
+    matches, `message` is `N enrollment(s) found`. An empty result is not an
+    error, so it is never `404`; `404` is only for a specific enrollment ID
+    that does not exist.
 
 ## Persistence requirements
 

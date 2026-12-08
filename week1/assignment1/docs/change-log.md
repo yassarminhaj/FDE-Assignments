@@ -14,6 +14,31 @@ Typo fixes and rewording that keeps the meaning are not logged.
 
 ---
 
+## 2026-12-08: List response includes a count and a "no records" message
+
+- **Type:** Correction (from UAT)
+- **Rules changed:** 12 (new); operation 1 now describes the response shape
+- **Decided by:** project owner
+- **Before:** `GET /enrollments` returned a bare JSON list. When nothing
+  matched, the response was `200 []`, which UAT read as "null" with no
+  explanation, unlike `GET /enrollments/{id}`, which says the record was not
+  found.
+- **After:** The response is an object with `count`, `items`, and `message`.
+  An empty result is still `200`, with `count` 0, `items` `[]`, and a message
+  such as `No enrollments match the filters`. A `404` was considered and
+  rejected: a search that finds nothing has still succeeded, and a `404` would
+  look the same as a wrong URL.
+- **Why:** UAT comment 1: an empty result gave no readable answer.
+- **Impact:**
+  - `app/main.py`: new `EnrollmentList` response model; the list route builds
+    the message. The service's `list_enrollments` is unchanged.
+  - Plan Step 8: the list route returns the new object.
+  - Tests: route tests for the list now read `items`; new tests for `count`
+    and each message.
+  - Clients: breaking change; read the records from `items` instead of the
+    top-level list.
+  - No data change.
+
 ## 2026-12-08: Request bodies reject unknown fields
 
 - **Type:** Correction
