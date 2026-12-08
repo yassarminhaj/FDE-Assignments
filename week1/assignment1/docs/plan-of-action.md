@@ -11,15 +11,15 @@ Run them from the `assignment1` folder.
 
 ## Setup
 
-- [ ] **Step 1: Confirm dependencies**
+- [X] **Step 1: Confirm dependencies**
   - Check that the parent-folder `requirements.txt` includes FastAPI, Pydantic, pytest, and httpx.
   - Do not add a requirements file inside `assignment1`.
 
-- [ ] **Step 2: Migrate the sample CSV**
+- [✔] **Step 2: Migrate the sample CSV**
   - Replace sample IDs 101, 102, and 103 with UUIDv1 IDs encoded as 22-character unpadded URL-safe Base64.
   - Keep the header row.
 
-- [ ] **Step 3: Test fixture**
+- [✔] **Step 3: Test fixture**
   - Each test runs against a fresh copy of the CSV in a temporary directory.
   - Tests never modify `data/enrollments.csv`.
 

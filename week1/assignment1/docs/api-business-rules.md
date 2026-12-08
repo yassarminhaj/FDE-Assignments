@@ -24,9 +24,8 @@ enrollment_id,student_name,email,course,fee_paid,status
 
 The CSV header must remain present even when no enrollment rows remain.
 
-The sample rows currently in `data/enrollments.csv` use placeholder IDs
-(`101`, `102`, `103`). They are examples only and will be replaced with
-UUIDv1-based IDs (see rule 10).
+The sample rows in `data/enrollments.csv` use UUIDv1-based IDs (see rule 10).
+They replaced the original placeholder IDs `101`, `102`, and `103`.
 
 ## Planned API operations
 

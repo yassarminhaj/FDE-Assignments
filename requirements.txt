@@ -1,3 +1,6 @@
 uvicorn
 fastapi
+pydantic
 requests
+pytest
+httpx
