@@ -9,7 +9,7 @@ assumed.
 
 - Build a FastAPI application to read and manage student enrollment records.
 - Use JSON for HTTP request and response bodies.
-- Use the specified CSV files for persistent records.
+- Use the specified CSV file (`data/enrollments.csv`) for persistent records.
 - Use Python's built-in `csv` module (`DictReader` and `DictWriter`).
 - Do not use a database, pandas, or an in-memory list as the only data store.
 - Expose interactive Swagger documentation through FastAPI's `/docs` page.
@@ -23,6 +23,10 @@ enrollment_id,student_name,email,course,fee_paid,status
 ```
 
 The CSV header must remain present even when no enrollment rows remain.
+
+The sample rows currently in `data/enrollments.csv` use placeholder IDs
+(`101`, `102`, `103`). They are examples only and will be replaced with
+UUIDv1-based IDs (see rule 10).
 
 ## Planned API operations
 
@@ -81,6 +85,8 @@ The CSV header must remain present even when no enrollment rows remain.
 
 5. `PATCH /enrollments/{enrollment_id}`
    Update only fields supplied in the body; leave unspecified fields unchanged.
+   Use PATCH for status-only changes, such as moving an enrollment to
+   `Cancelled`.
    If `course` changes, validate `fee_paid`—whether supplied or already
    stored—against the new course's total fee. Return `200 OK`, or
    `404 Not Found` if the ID does not exist, or `409 Conflict` if the email
@@ -128,14 +134,21 @@ course's total fee and apply the completion rule below.
      this does not mean the student has completed the course.
    - `Cancelled` — the enrollment was cancelled and the student received a
      refund.
-6. A new enrollment always starts with `status = Active`.
-7. An enrollment can be marked `Completed` only when `fee_paid` equals the
-   full course fee.
+6. A new enrollment starts with `status = Active`, unless its `fee_paid` already
+   equals the full course fee, in which case it starts as `Completed`.
+7. The status follows the fee automatically:
+   - When `fee_paid` equals the full course fee, the status becomes `Completed`.
+   - When `fee_paid` drops below the full course fee, a `Completed` enrollment
+     becomes `Active`.
+   - `Cancelled` is not affected by fee changes.
+   A request that sets `status = Completed` while `fee_paid` is less than the
+   full course fee is rejected with `422 Unprocessable Entity`.
 8. An `Active` or `Completed` enrollment may be changed to `Cancelled`. A
    `Cancelled` enrollment cannot be changed back to `Active` or `Completed`.
 9. Deleting an enrollment permanently removes its row from the CSV.
 10. The API generates each enrollment ID with UUIDv1; clients do not provide
-   IDs. Encode it as a 22-character, unpadded URL-safe Base64 string and treat
+   IDs. Every existing row in the CSV, including the sample rows, must be given
+   a UUIDv1-based ID when the storage layer is implemented. Encode it as a 22-character, unpadded URL-safe Base64 string and treat
    it as an opaque string. Check it against current CSV records and generate
    another if it is already present. UUID generation does not depend on CSV
    rows, so deleting a row does not affect future ID generation. Do not use a
