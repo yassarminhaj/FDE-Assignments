@@ -12,7 +12,7 @@ Run them from the `assignment1` folder.
 ## Setup
 
 - [X] **Step 1: Confirm dependencies**
-  - Check that the parent-folder `requirements.txt` includes FastAPI, Pydantic, pytest, and httpx.
+  - Check that `requirements.txt` at the repository root (`../../requirements.txt`) includes FastAPI, Pydantic, pytest, and httpx.
   - Do not add a requirements file inside `assignment1`.
 
 - [✔] **Step 2: Migrate the sample CSV**
@@ -44,7 +44,8 @@ Run them from the `assignment1` folder.
   - Create: `student_name`, `email`, `course`, `fee_paid`. No `status`.
   - Replace: all editable fields, including `status`.
   - Patch: all fields optional.
-  - Field-level checks: non-empty name, valid email format, non-negative integer `fee_paid`.
+  - Field-level checks: non-empty name of at most 100 characters, valid email format of at most 254 characters, non-negative integer `fee_paid`.
+  - Each schema rejects any field it does not define, such as a misspelled name or `enrollment_id`.
   - Tests: valid and invalid payloads for each schema.
 
 - [✔] **Step 8: Routes** (`app/main.py`)
@@ -54,7 +55,7 @@ Run them from the `assignment1` folder.
 
 ## Business rules
 
-- [ ] **Step 9: Service rules** (`app/enrollment_service.py`)
+- [✔] **Step 9: Service rules** (`app/enrollment_service.py`)
   - Email unique, case-insensitive, across existing enrollments → 409 on POST, PUT, PATCH.
   - Course must be Python, Playwright, or FastAPI; `fee_paid` must not exceed that course's fee → 422.
   - Status must be `Active`, `Completed`, or `Cancelled` → 422.
@@ -67,7 +68,7 @@ Run them from the `assignment1` folder.
   - New enrollment always starts `Active`, even when created with the full fee.
   - PATCH that changes the course revalidates `fee_paid` (supplied or stored) against the new course's fee → 422 if it exceeds.
 
-- [ ] **Step 10: Rule tests** (`tests/test_enrollments.py`)
+- [✔] **Step 10: Rule tests** (`tests/test_enrollments.py`)
   - One test per rule in Step 9, checking the error code it returns.
 
 ## Verification

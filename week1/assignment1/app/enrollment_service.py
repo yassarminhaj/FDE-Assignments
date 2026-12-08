@@ -23,6 +23,20 @@ class EnrollmentNotFound(Exception):
     """No enrollment has the requested ID. The API maps this to 404."""
 
 
+class DuplicateEmail(Exception):
+    """The email already belongs to another enrollment. The API maps this to 409."""
+
+
+class RuleViolation(Exception):
+    """The request breaks a business rule. The API maps this to 422."""
+
+
+# --- Business rules (docs/api-business-rules.md) ----------------------------
+
+COURSE_FEES = {"Python": 12000, "Playwright": 15000, "FastAPI": 10000}  # rule 3
+STATUSES = ("Active", "Completed", "Cancelled")  # rule 5
+
+
 # --- Storage ----------------------------------------------------------------
 
 # Guards every CSV access. FastAPI runs plain `def` routes in a thread pool, so
@@ -165,14 +179,42 @@ CREATE_FIELDS = ["student_name", "email", "course", "fee_paid"]
 EDITABLE_FIELDS = CREATE_FIELDS + ["status"]
 
 
+def _check_rules(result: dict, current: dict | None, rows: list[dict]) -> None:
+    """Raise if `result` (the enrollment as it would be saved) breaks a rule.
+
+    `current` is the stored enrollment being changed, or None on create.
+    The whole result is checked, so a PATCH is validated together with the
+    fields it leaves unchanged.
+    """
+    course = result["course"]
+    if course not in COURSE_FEES:
+        raise RuleViolation(f"course must be one of: {', '.join(COURSE_FEES)}")
+    full_fee = COURSE_FEES[course]
+    if result["fee_paid"] > full_fee:
+        raise RuleViolation(f"fee_paid cannot exceed the {course} course fee of {full_fee}")
+    status = result["status"]
+    if status not in STATUSES:
+        raise RuleViolation(f"status must be one of: {', '.join(STATUSES)}")
+    if status == "Completed" and result["fee_paid"] != full_fee:
+        raise RuleViolation(f"status can be Completed only when fee_paid equals the full fee of {full_fee}")
+    if current is not None and current["status"] == "Cancelled" and status != "Cancelled":
+        raise RuleViolation("a Cancelled enrollment cannot change status")
+
+    email = result["email"].casefold()
+    for row in rows:
+        if row["enrollment_id"] != result["enrollment_id"] and row["email"].casefold() == email:
+            raise DuplicateEmail(f"email {result['email']} is already in use")
+
+
 def create_enrollment(data: dict) -> dict:
-    """Add a new enrollment with a generated ID and status Active; return it."""
+    """Add a new enrollment with a generated ID; it always starts Active. Return it."""
     with edit_rows() as rows:
         new_row = {
             "enrollment_id": generate_id(r["enrollment_id"] for r in rows),
             **{field: data[field] for field in CREATE_FIELDS},
-            "status": "Active",
+            "status": "Active",  # rule 6: even with the full fee
         }
+        _check_rules(new_row, None, rows)
         rows.append(new_row)
     return new_row
 
@@ -181,20 +223,23 @@ def replace_enrollment(enrollment_id: str, data: dict) -> dict:
     """Replace every editable field of an enrollment; the ID is kept. Return it."""
     with edit_rows() as rows:
         i = _index_of(rows, enrollment_id)
-        rows[i] = {
+        updated = {
             "enrollment_id": enrollment_id,
             **{field: data[field] for field in EDITABLE_FIELDS},
         }
-        updated = rows[i]
+        _check_rules(updated, rows[i], rows)
+        rows[i] = updated
     return updated
 
 
 def patch_enrollment(enrollment_id: str, data: dict) -> dict:
     """Change only the editable fields present in data; return the enrollment."""
     with edit_rows() as rows:
-        row = rows[_index_of(rows, enrollment_id)]
-        row.update({k: v for k, v in data.items() if k in EDITABLE_FIELDS})
-    return row
+        i = _index_of(rows, enrollment_id)
+        updated = {**rows[i], **{k: v for k, v in data.items() if k in EDITABLE_FIELDS}}
+        _check_rules(updated, rows[i], rows)
+        rows[i] = updated
+    return updated
 
 
 def delete_enrollment(enrollment_id: str) -> None:

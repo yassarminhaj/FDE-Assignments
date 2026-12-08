@@ -1,5 +1,6 @@
 """FastAPI application entry point; API routes and request handling belong here."""
 
+import logging
 import re
 from pathlib import Path
 from typing import Annotated
@@ -7,11 +8,13 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.openapi.docs import get_swagger_ui_html, get_swagger_ui_oauth2_redirect_html
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import AfterValidator, BaseModel, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from app import enrollment_service as service
 
 FAVICON_PATH = Path(__file__).resolve().parent.parent / "favicon.ico"
+
+logger = logging.getLogger(__name__)
 
 # --- Pydantic schemas -------------------------------------------------------
 # Field-level checks only. Course, status and fee-vs-course rules are business
@@ -32,14 +35,25 @@ def _valid_email(value: str) -> str:
     return value
 
 
-StudentName = Annotated[str, AfterValidator(_not_blank)]
-Email = Annotated[str, AfterValidator(_valid_email)]
+# Rules 1 and 2: length limits. Python's csv reader rejects any field over
+# 131,072 characters, so without a limit one oversized value, once saved,
+# would make the whole CSV unreadable.
+NAME_MAX_LENGTH = 100
+EMAIL_MAX_LENGTH = 254  # the practical maximum for an email address
+
+StudentName = Annotated[str, Field(max_length=NAME_MAX_LENGTH), AfterValidator(_not_blank)]
+Email = Annotated[str, Field(max_length=EMAIL_MAX_LENGTH), AfterValidator(_valid_email)]
 # strict: reject strings like "5000", floats and booleans; JSON integers only.
 FeePaid = Annotated[int, Field(ge=0, strict=True)]
 
 
+# Rule 11: each request schema sets extra="forbid", so a field it does not
+# define, such as a misspelled "Status", is rejected with 422 instead of
+# being silently ignored.
 class EnrollmentCreate(BaseModel):
     """POST body. The API sets enrollment_id and status; they are not accepted here."""
+
+    model_config = ConfigDict(extra="forbid")
 
     student_name: StudentName
     email: Email
@@ -50,6 +64,8 @@ class EnrollmentCreate(BaseModel):
 class EnrollmentReplace(BaseModel):
     """PUT body: every editable field is required."""
 
+    model_config = ConfigDict(extra="forbid")
+
     student_name: StudentName
     email: Email
     course: str
@@ -59,6 +75,8 @@ class EnrollmentReplace(BaseModel):
 
 class EnrollmentPatch(BaseModel):
     """PATCH body: every field is optional, but a field that is sent cannot be null."""
+
+    model_config = ConfigDict(extra="forbid")
 
     student_name: StudentName | None = None
     email: Email | None = None
@@ -118,9 +136,21 @@ def _not_found(request: Request, exc: service.EnrollmentNotFound):
     return JSONResponse(status_code=404, content={"detail": f"Enrollment {exc} not found"})
 
 
+@app.exception_handler(service.DuplicateEmail)
+def _duplicate_email(request: Request, exc: service.DuplicateEmail):
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
+@app.exception_handler(service.RuleViolation)
+def _rule_violation(request: Request, exc: service.RuleViolation):
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
 @app.exception_handler(service.StorageError)
 def _storage_error(request: Request, exc: service.StorageError):
-    # The underlying message can include file paths, so it is not sent to clients.
+    # The underlying message can include file paths, so it is logged on the
+    # server, with its traceback, and not sent to clients.
+    logger.error("Enrollment storage failed on %s %s", request.method, request.url.path, exc_info=exc)
     return JSONResponse(status_code=500, content={"detail": "Enrollment storage is unavailable"})
 
 

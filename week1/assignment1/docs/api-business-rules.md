@@ -46,8 +46,8 @@ They replaced the original placeholder IDs `101`, `102`, and `103`.
 3. `POST /enrollments`
    Create an enrollment and save it to `data/enrollments.csv`. The body must
    contain `student_name`, `email`, `course`, and `fee_paid`. The API generates
-   `enrollment_id` and sets `status` to `Active`; clients do not supply either
-   field.
+   `enrollment_id` and sets `status` to `Active`; a body that includes either
+   field is rejected (rule 11).
 
    Example body:
 
@@ -66,9 +66,9 @@ They replaced the original placeholder IDs `101`, `102`, and `103`.
 4. `PUT /enrollments/{enrollment_id}`
    Replace all editable fields of an enrollment. The body must contain
    `student_name`, `email`, `course`, `fee_paid`, and `status`. Preserve the ID
-   from the URL; it cannot be changed in the body. Return `200 OK`, or
-   `404 Not Found` if the ID does not exist, or `409 Conflict` if the email
-   belongs to another enrollment.
+   from the URL; a body that includes `enrollment_id` is rejected (rule 11).
+   Return `200 OK`, or `404 Not Found` if the ID does not exist, or
+   `409 Conflict` if the email belongs to another enrollment.
 
    Example body:
 
@@ -117,9 +117,9 @@ consistently when creating or updating records.
 The existing CSV has a `fee_paid` column. Validate it against the selected
 course's total fee and apply the completion rule below.
 
-1. `student_name` cannot be empty.
-2. `email` must have a valid email format and be unique, case-insensitively,
-   among existing enrollments.
+1. `student_name` cannot be empty and can be at most 100 characters.
+2. `email` must have a valid email format, be at most 254 characters, and be
+   unique, case-insensitively, among existing enrollments.
 3. `course` must be one of:
    - Python (total fee: 12000)
    - Playwright (total fee: 15000)
@@ -159,6 +159,11 @@ course's total fee and apply the completion rule below.
    separate counter or ID-history CSV; UUIDv1 makes accidental duplicates
    extremely unlikely. Its timestamp and node information are accepted for
    this project; Base64 encoding does not conceal them.
+11. A `POST` body may contain only `student_name`, `email`, `course`, and
+    `fee_paid`; a `PUT` or `PATCH` body may also contain `status`. Any other
+    field is rejected with `422 Unprocessable Entity`, and the error names the
+    field; it is never silently ignored. This covers misspelled names, such as
+    `Status`, and fields the API sets itself, such as `enrollment_id`.
 
 ## Persistence requirements
 

@@ -34,18 +34,22 @@ pass. Do not tick a box for work that has not been run.
 - `app/main.py`: FastAPI app, routes, Pydantic schemas. No business rules here.
 - `app/enrollment_service.py`: business rules, ID generation, CSV read/write.
 - `tests/test_enrollments.py`: all tests.
-- `data/enrollments.csv`: the real data. Tests must never modify it.
+- `tests/data/enrollments.csv`: the fixed rows the tests are written against.
+- `data/enrollments.csv`: the real data. The app changes it in normal use, so
+  tests must never modify it or depend on its contents.
 
 ## Conventions
 
-- Tests run against a temporary copy of the CSV, created per test.
+- Tests run against a temporary copy of `tests/data/enrollments.csv`, created
+  per test.
 - Build in the order given in the plan: storage, then reads, then writes,
   then schemas, routes, business rules. Write each step's tests with it.
 - IDs are UUIDv1 encoded as 22-character unpadded URL-safe Base64, treated as
   opaque strings.
 - The CSV header must always be written, even when no rows remain.
-- Dependencies come from the parent folder's `requirements.txt`. Do not
-  create a requirements file in this project.
+- Dependencies come from `requirements.txt` at the repository root
+  (`../../requirements.txt`). Do not create a requirements file in this
+  project.
 
 ## Running
 

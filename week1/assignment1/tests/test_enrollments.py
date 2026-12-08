@@ -1,6 +1,7 @@
 """Tests for enrollment API behavior, validation, and business rules belong here."""
 
 import base64
+import logging
 import re
 import shutil
 import uuid
@@ -10,14 +11,28 @@ import pytest
 
 from app import enrollment_service
 
+# The app's real store. The app changes it in normal use, so tests must not
+# depend on its contents; only test_sample_csv_follows_business_rules reads it.
 REAL_CSV = Path(__file__).resolve().parent.parent / "data" / "enrollments.csv"
+# The fixed rows the tests are written against: Arun, Meena and Ravi.
+TEST_DATA_CSV = Path(__file__).resolve().parent / "data" / "enrollments.csv"
+
+
+@pytest.fixture(autouse=True)
+def isolate_from_real_csv(tmp_path, monkeypatch):
+    """Point the service at a missing file in every test.
+
+    A test that needs data asks for csv_file. One that forgets gets a
+    StorageError instead of reading or writing data/enrollments.csv.
+    """
+    monkeypatch.setattr(enrollment_service, "CSV_PATH", tmp_path / "missing" / "enrollments.csv")
 
 
 @pytest.fixture
 def csv_file(tmp_path, monkeypatch):
-    """Give each test a fresh copy of the sample CSV and point the service at it."""
+    """Give each test a fresh copy of the test data CSV and point the service at it."""
     copy = tmp_path / "enrollments.csv"
-    shutil.copyfile(REAL_CSV, copy)
+    shutil.copyfile(TEST_DATA_CSV, copy)
     monkeypatch.setattr(enrollment_service, "CSV_PATH", copy)
     return copy
 
@@ -25,19 +40,27 @@ def csv_file(tmp_path, monkeypatch):
 # --- Step 3: test fixture ---------------------------------------------------
 
 
-def test_fixture_copies_sample_csv(csv_file):
-    assert csv_file != REAL_CSV
-    assert csv_file.read_bytes() == REAL_CSV.read_bytes()
+def test_fixture_copies_test_data(csv_file):
+    assert csv_file not in (TEST_DATA_CSV, REAL_CSV)
+    assert csv_file.read_bytes() == TEST_DATA_CSV.read_bytes()
 
 
 def test_fixture_points_service_at_copy(csv_file):
     assert enrollment_service.CSV_PATH == csv_file
 
 
-def test_writing_copy_leaves_real_csv_untouched(csv_file):
-    original = REAL_CSV.read_bytes()
+def test_writing_copy_leaves_test_data_untouched(csv_file):
+    original = TEST_DATA_CSV.read_bytes()
     csv_file.write_text("enrollment_id,student_name,email,course,fee_paid,status\n")
-    assert REAL_CSV.read_bytes() == original
+    assert TEST_DATA_CSV.read_bytes() == original
+
+
+def test_service_cannot_reach_real_csv_without_fixture():
+    assert enrollment_service.CSV_PATH != REAL_CSV
+    with pytest.raises(enrollment_service.StorageError):
+        enrollment_service.read_all()
+    with pytest.raises(enrollment_service.StorageError):
+        enrollment_service.write_all([])
 
 
 # --- Step 4: storage helpers and ID generator -------------------------------
@@ -228,17 +251,30 @@ def test_reads_during_writes_do_not_break_saves(csv_file):
 
 # --- Fix 5: sample data follows the business rules --------------------------
 
-# Copied from docs/api-business-rules.md (rules 3 and 5). Replace with the
-# service's own constants once the business-rules step defines them.
-RULE_COURSE_FEES = {"Python": 12000, "Playwright": 15000, "FastAPI": 10000}
-RULE_STATUSES = {"Active", "Completed", "Cancelled"}
+# Rules 3 and 5, taken from the service so the test and the code cannot drift.
+RULE_COURSE_FEES = enrollment_service.COURSE_FEES
+RULE_STATUSES = set(enrollment_service.STATUSES)
+# Rules 1 and 2 length limits, taken from the schemas for the same reason.
+from app.main import EMAIL_MAX_LENGTH, NAME_MAX_LENGTH  # noqa: E402
+
+
+def test_service_constants_match_rules_doc():
+    # Pins the constants to docs/api-business-rules.md rules 3 and 5.
+    assert RULE_COURSE_FEES == {"Python": 12000, "Playwright": 15000, "FastAPI": 10000}
+    assert RULE_STATUSES == {"Active", "Completed", "Cancelled"}
+
+
+def test_schema_limits_match_rules_doc():
+    # Pins the length limits to docs/api-business-rules.md rules 1 and 2.
+    assert (NAME_MAX_LENGTH, EMAIL_MAX_LENGTH) == (100, 254)
 
 
 def test_sample_csv_follows_business_rules():
-    # Reads the real CSV directly (read-only) so bad sample data is caught.
+    # Reads the real CSV directly (read-only) so bad data is caught. It checks
+    # only that every row follows the rules, not which rows exist: the app
+    # changes this file in normal use, and a file with no rows is valid.
     with open(REAL_CSV, newline="", encoding="utf-8") as f:
         rows = list(__import__("csv").DictReader(f))
-    assert rows, "sample CSV should not be empty"
 
     emails = [r["email"].lower() for r in rows]
     assert len(emails) == len(set(emails)), "rule 2: emails must be unique"
@@ -247,7 +283,9 @@ def test_sample_csv_follows_business_rules():
         who = r["student_name"] or r["enrollment_id"]
         fee = int(r["fee_paid"])
         assert r["student_name"].strip(), f"rule 1: {who} has an empty name"
+        assert len(r["student_name"]) <= NAME_MAX_LENGTH, f"rule 1: {who} name is too long"
         assert re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", r["email"]), f"rule 2: {who} email"
+        assert len(r["email"]) <= EMAIL_MAX_LENGTH, f"rule 2: {who} email is too long"
         assert r["course"] in RULE_COURSE_FEES, f"rule 3: {who} course"
         total = RULE_COURSE_FEES[r["course"]]
         assert 0 <= fee <= total, f"rule 4: {who} fee_paid out of range"
@@ -458,9 +496,11 @@ def test_replace_schema_accepts_valid_payload():
     assert EnrollmentReplace.model_validate(VALID_REPLACE).model_dump() == VALID_REPLACE
 
 
-def test_create_schema_has_no_status_field():
-    model = EnrollmentCreate.model_validate({**VALID_CREATE, "status": "Completed"})
-    assert "status" not in model.model_dump()
+def test_create_schema_rejects_status():
+    # Rules 6 and 11: the API sets status on create, so a client-sent status is an error.
+    with pytest.raises(ValidationError) as exc_info:
+        EnrollmentCreate.model_validate({**VALID_CREATE, "status": "Completed"})
+    assert [(e["type"], e["loc"]) for e in exc_info.value.errors()] == [("extra_forbidden", ("status",))]
 
 
 @pytest.mark.parametrize("field", ["student_name", "email", "course", "fee_paid"])
@@ -477,13 +517,20 @@ def test_replace_schema_requires_field(field):
         EnrollmentReplace.model_validate(payload)
 
 
+def _email_of_length(n):
+    domain = "@example.com"
+    return "a" * (n - len(domain)) + domain
+
+
 INVALID_FIELD_VALUES = [
     ("student_name", ""),
     ("student_name", "   "),
+    pytest.param("student_name", "A" * (NAME_MAX_LENGTH + 1), id="student_name-too-long"),
     ("email", "not-an-email"),
     ("email", "divya@example"),
     ("email", "di vya@example.com"),
     ("email", "a@b@example.com"),
+    pytest.param("email", _email_of_length(EMAIL_MAX_LENGTH + 1), id="email-too-long"),
     ("fee_paid", -1),
     ("fee_paid", 5000.5),
     ("fee_paid", "5000"),
@@ -506,6 +553,16 @@ def test_fee_paid_zero_is_allowed():
     assert EnrollmentCreate.model_validate({**VALID_CREATE, "fee_paid": 0}).fee_paid == 0
 
 
+def test_name_and_email_at_max_length_are_allowed():
+    payload = {
+        **VALID_CREATE,
+        "student_name": "A" * NAME_MAX_LENGTH,
+        "email": _email_of_length(EMAIL_MAX_LENGTH),
+    }
+    model = EnrollmentCreate.model_validate(payload)
+    assert (len(model.student_name), len(model.email)) == (NAME_MAX_LENGTH, EMAIL_MAX_LENGTH)
+
+
 def test_patch_schema_accepts_empty_and_partial_payloads():
     assert EnrollmentPatch.model_validate({}).model_dump(exclude_unset=True) == {}
     patch = EnrollmentPatch.model_validate({"status": "Cancelled"})
@@ -515,6 +572,25 @@ def test_patch_schema_accepts_empty_and_partial_payloads():
 def test_patch_schema_rejects_explicit_null():
     with pytest.raises(ValidationError):
         EnrollmentPatch.model_validate({"fee_paid": None})
+
+
+# Rule 11: a field the schema does not define is rejected, not silently ignored.
+UNKNOWN_FIELDS = [
+    ("Status", "Cancelled"),     # misspelled field name
+    ("enrollment_id", ARUN_ID),  # set by the API, never by the client
+]
+
+
+@pytest.mark.parametrize("schema, base", [
+    (EnrollmentCreate, VALID_CREATE),
+    (EnrollmentReplace, VALID_REPLACE),
+    (EnrollmentPatch, {}),
+], ids=["create", "replace", "patch"])
+@pytest.mark.parametrize("field, value", UNKNOWN_FIELDS, ids=["misspelled", "enrollment_id"])
+def test_schemas_reject_unknown_fields(schema, base, field, value):
+    with pytest.raises(ValidationError) as exc_info:
+        schema.model_validate({**base, field: value})
+    assert [(e["type"], e["loc"]) for e in exc_info.value.errors()] == [("extra_forbidden", (field,))]
 
 
 # --- Step 8: routes ---------------------------------------------------------
@@ -618,6 +694,36 @@ def test_route_storage_failure_returns_500_without_internals(client, csv_file):
     assert response.json() == {"detail": "Enrollment storage is unavailable"}
 
 
+def _csv_missing(csv_file, monkeypatch):
+    csv_file.unlink()
+
+
+def _csv_locked(csv_file, monkeypatch):
+    def fail_replace(src, dst):
+        raise PermissionError("file is locked")
+
+    monkeypatch.setattr(enrollment_service.os, "replace", fail_replace)
+
+
+# Fix 10: the client gets only a generic 500, so the cause must reach the
+# server log, together with the request that hit it.
+@pytest.mark.parametrize("break_storage, method, url, cause", [
+    (_csv_missing, "GET", "/enrollments", FileNotFoundError),
+    (_csv_locked, "DELETE", f"/enrollments/{ARUN_ID}", PermissionError),
+], ids=["read-fails", "save-fails"])
+def test_route_storage_failure_is_logged_with_cause(
+    client, csv_file, monkeypatch, caplog, break_storage, method, url, cause
+):
+    break_storage(csv_file, monkeypatch)
+    response = client.request(method, url)
+    assert response.status_code == 500
+    [record] = [r for r in caplog.records if r.name == "app.main"]
+    assert record.levelno == logging.ERROR
+    assert record.getMessage() == f"Enrollment storage failed on {method} {url}"
+    assert isinstance(record.exc_info[1], enrollment_service.StorageError)
+    assert isinstance(record.exc_info[1].__cause__, cause)
+
+
 def test_favicon_route_serves_project_icon(client):
     response = client.get("/favicon.ico")
     favicon_path = Path(__file__).resolve().parent.parent / "favicon.ico"
@@ -633,3 +739,302 @@ def test_swagger_docs_use_project_favicon(client):
     assert response.status_code == 200
     assert "/favicon.ico?v=3" in response.text
     assert client.get("/docs/oauth2-redirect").status_code == 200
+
+
+# --- Step 9: service rules --------------------------------------------------
+# Service-level checks: the right exception, and nothing saved on rejection.
+# Test data (tests/data/enrollments.csv): Arun (Python, 12000, Completed),
+# Meena (Playwright, 15000, Completed), Ravi (FastAPI, 10000, Completed).
+
+RAVI_ID = "GMOIevLWEfGS7WjGrMtqfQ"
+RuleViolation = enrollment_service.RuleViolation
+DuplicateEmail = enrollment_service.DuplicateEmail
+
+
+def _new(**overrides):
+    return {**VALID_CREATE, **overrides}
+
+
+def _replacement(**overrides):
+    return {**VALID_REPLACE, **overrides}
+
+
+@pytest.fixture
+def unchanged(csv_file):
+    """Assert the CSV is byte-for-byte unchanged when the test finishes."""
+    original = csv_file.read_bytes()
+    yield
+    assert csv_file.read_bytes() == original
+
+
+# Rule 2: unique email, case-insensitive -> DuplicateEmail (409)
+
+def test_create_duplicate_email_rejected(unchanged):
+    with pytest.raises(DuplicateEmail):
+        enrollment_service.create_enrollment(_new(email="ARUN@Example.com"))
+
+
+def test_replace_with_another_enrollments_email_rejected(unchanged):
+    with pytest.raises(DuplicateEmail):
+        enrollment_service.replace_enrollment(ARUN_ID, _replacement(email="meena@example.com"))
+
+
+def test_patch_with_another_enrollments_email_rejected(unchanged):
+    with pytest.raises(DuplicateEmail):
+        enrollment_service.patch_enrollment(ARUN_ID, {"email": "Ravi@example.com"})
+
+
+def test_keeping_own_email_is_allowed(csv_file):
+    updated = enrollment_service.patch_enrollment(ARUN_ID, {"email": "ARUN@example.com", "student_name": "Arun K"})
+    assert updated["student_name"] == "Arun K"
+
+
+# Rule 3: course must be one of the three -> RuleViolation (422)
+
+@pytest.mark.parametrize("course", ["Java", "python", ""])
+def test_unknown_course_rejected(unchanged, course):
+    with pytest.raises(RuleViolation):
+        enrollment_service.create_enrollment(_new(course=course))
+
+
+# Rule 4: fee_paid cannot exceed the course fee -> RuleViolation (422)
+
+def test_create_fee_above_course_fee_rejected(unchanged):
+    with pytest.raises(RuleViolation):
+        enrollment_service.create_enrollment(_new(course="FastAPI", fee_paid=10001))
+
+
+def test_fee_equal_to_course_fee_allowed(csv_file):
+    assert enrollment_service.create_enrollment(_new(course="FastAPI", fee_paid=10000))["fee_paid"] == 10000
+
+
+def test_patch_course_change_revalidates_stored_fee(unchanged):
+    # Meena has paid 15000 (Playwright); FastAPI's fee is only 10000.
+    with pytest.raises(RuleViolation):
+        enrollment_service.patch_enrollment(MEENA_ID, {"course": "FastAPI", "status": "Active"})
+
+
+def test_patch_course_change_revalidates_supplied_fee(unchanged):
+    with pytest.raises(RuleViolation):
+        enrollment_service.patch_enrollment(ARUN_ID, {"course": "FastAPI", "fee_paid": 11000, "status": "Active"})
+
+
+def test_patch_course_change_with_fitting_fee_allowed(csv_file):
+    updated = enrollment_service.patch_enrollment(
+        ARUN_ID, {"course": "FastAPI", "fee_paid": 9000, "status": "Active"}
+    )
+    assert (updated["course"], updated["fee_paid"]) == ("FastAPI", 9000)
+
+
+# Rule 5: status must be one of the three -> RuleViolation (422)
+
+@pytest.mark.parametrize("status", ["Pending", "active", ""])
+def test_unknown_status_rejected(unchanged, status):
+    with pytest.raises(RuleViolation):
+        enrollment_service.patch_enrollment(ARUN_ID, {"status": status})
+
+
+# Rule 6: new enrollments always start Active (covered by
+# test_create_with_full_fee_still_starts_active in Step 6).
+
+# Rule 7: Completed only with the full fee; status never changes by itself
+
+def test_set_completed_with_partial_fee_rejected(unchanged):
+    with pytest.raises(RuleViolation):
+        enrollment_service.replace_enrollment(ARUN_ID, _replacement(course="Python", fee_paid=11999, status="Completed"))
+
+
+def test_lowering_fee_on_completed_rejected(unchanged):
+    with pytest.raises(RuleViolation):
+        enrollment_service.patch_enrollment(RAVI_ID, {"fee_paid": 9000})
+
+
+def test_changing_course_on_completed_rejected(unchanged):
+    # Ravi paid 10000 = full FastAPI fee, but only part of the Python fee.
+    with pytest.raises(RuleViolation):
+        enrollment_service.patch_enrollment(RAVI_ID, {"course": "Python"})
+
+
+def test_lowering_fee_and_setting_active_together_allowed(csv_file):
+    updated = enrollment_service.patch_enrollment(RAVI_ID, {"fee_paid": 9000, "status": "Active"})
+    assert (updated["fee_paid"], updated["status"]) == (9000, "Active")
+
+
+def test_reaching_full_fee_does_not_auto_complete(csv_file):
+    created = enrollment_service.create_enrollment(_new(course="FastAPI", fee_paid=5000))
+    updated = enrollment_service.patch_enrollment(created["enrollment_id"], {"fee_paid": 10000})
+    assert updated["status"] == "Active"
+
+
+def test_user_marks_completed_with_full_fee(csv_file):
+    created = enrollment_service.create_enrollment(_new(course="FastAPI", fee_paid=10000))
+    updated = enrollment_service.patch_enrollment(created["enrollment_id"], {"status": "Completed"})
+    assert updated["status"] == "Completed"
+    assert enrollment_service.get_enrollment(created["enrollment_id"])["status"] == "Completed"
+
+
+def test_completed_can_be_set_back_to_active(csv_file):
+    assert enrollment_service.patch_enrollment(RAVI_ID, {"status": "Active"})["status"] == "Active"
+
+
+# Rule 7: Cancelled is not affected by fee changes
+
+def test_fee_change_on_cancelled_keeps_cancelled(csv_file):
+    enrollment_service.patch_enrollment(RAVI_ID, {"status": "Cancelled"})
+    updated = enrollment_service.patch_enrollment(RAVI_ID, {"fee_paid": 0})
+    assert (updated["fee_paid"], updated["status"]) == (0, "Cancelled")
+
+
+# Rule 8: Cancelled is terminal
+
+@pytest.mark.parametrize("current", ["Active", "Completed"])
+def test_active_or_completed_can_be_cancelled(csv_file, current):
+    enrollment_service.patch_enrollment(RAVI_ID, {"status": current})
+    assert enrollment_service.patch_enrollment(RAVI_ID, {"status": "Cancelled"})["status"] == "Cancelled"
+
+
+@pytest.mark.parametrize("new_status", ["Active", "Completed"])
+def test_cancelled_cannot_change_back(csv_file, new_status):
+    enrollment_service.patch_enrollment(RAVI_ID, {"status": "Cancelled"})
+    original = csv_file.read_bytes()
+    with pytest.raises(RuleViolation):
+        enrollment_service.patch_enrollment(RAVI_ID, {"status": new_status})
+    with pytest.raises(RuleViolation):
+        enrollment_service.replace_enrollment(RAVI_ID, _replacement(course="FastAPI", fee_paid=10000, status=new_status))
+    assert csv_file.read_bytes() == original
+
+
+# --- Step 10: rule tests through the API ------------------------------------
+# One test per rule, checking the HTTP status code, the `detail` field, and
+# that nothing was saved.
+
+
+def _assert_error(response, code):
+    assert response.status_code == code, response.text
+    assert isinstance(response.json()["detail"], str)
+
+
+# Rule 1: student_name cannot be empty -> 422 (schema)
+#   Schema errors use FastAPI's standard shape (detail is a list of errors),
+#   so these check the status code only.
+def test_api_rule1_empty_name_422(client, unchanged):
+    response = client.post("/enrollments", json={**VALID_CREATE, "student_name": " "})
+    assert response.status_code == 422
+
+
+# Rule 2a: email format -> 422 (schema)
+def test_api_rule2_bad_email_format_422(client, unchanged):
+    response = client.patch(f"/enrollments/{ARUN_ID}", json={"email": "arun.example.com"})
+    assert response.status_code == 422
+
+
+# Rules 1 and 2: length limits -> 422 (schema). Without them, an oversized value
+# was saved (201) and then broke every read of the CSV (every request 500).
+@pytest.mark.parametrize("field, value", [
+    ("student_name", "A" * 200_000),
+    ("email", "a" * 200_000 + "@example.com"),
+], ids=["name", "email"])
+def test_api_rules1_2_oversized_text_422(client, unchanged, field, value):
+    assert client.post("/enrollments", json={**VALID_CREATE, field: value}).status_code == 422
+    assert client.get("/enrollments").status_code == 200
+
+
+# Rule 2b: email unique, case-insensitive -> 409 on POST, PUT, PATCH
+def test_api_rule2_duplicate_email_post_409(client, unchanged):
+    _assert_error(client.post("/enrollments", json={**VALID_CREATE, "email": "ARUN@example.com"}), 409)
+
+
+def test_api_rule2_duplicate_email_put_409(client, unchanged):
+    payload = {**VALID_REPLACE, "email": "Meena@Example.com"}
+    _assert_error(client.put(f"/enrollments/{ARUN_ID}", json=payload), 409)
+
+
+def test_api_rule2_duplicate_email_patch_409(client, unchanged):
+    _assert_error(client.patch(f"/enrollments/{ARUN_ID}", json={"email": "ravi@example.com"}), 409)
+
+
+# Rule 3: course must be Python, Playwright or FastAPI -> 422
+def test_api_rule3_unknown_course_422(client, unchanged):
+    _assert_error(client.post("/enrollments", json={**VALID_CREATE, "course": "Java"}), 422)
+
+
+# Rule 4a: fee_paid non-negative integer -> 422 (schema)
+def test_api_rule4_negative_fee_422(client, unchanged):
+    response = client.post("/enrollments", json={**VALID_CREATE, "fee_paid": -100})
+    assert response.status_code == 422
+
+
+# Rule 4b: fee_paid cannot exceed the course fee -> 422
+def test_api_rule4_fee_above_course_fee_422(client, unchanged):
+    _assert_error(client.post("/enrollments", json={**VALID_CREATE, "fee_paid": 10001}), 422)
+
+
+# Rule 4c: PATCH changing course revalidates the stored fee -> 422
+def test_api_rule4_patch_course_revalidates_stored_fee_422(client, unchanged):
+    payload = {"course": "FastAPI", "status": "Active"}  # Meena's stored 15000 > 10000
+    _assert_error(client.patch(f"/enrollments/{MEENA_ID}", json=payload), 422)
+
+
+# Rule 5: status must be Active, Completed or Cancelled -> 422
+def test_api_rule5_unknown_status_422(client, unchanged):
+    _assert_error(client.patch(f"/enrollments/{ARUN_ID}", json={"status": "Pending"}), 422)
+
+
+# Rule 6: new enrollment always starts Active, even with the full fee -> 201
+def test_api_rule6_full_fee_create_is_active(client):
+    response = client.post("/enrollments", json={**VALID_CREATE, "fee_paid": 10000})
+    assert response.status_code == 201
+    assert response.json()["status"] == "Active"
+
+
+# Rule 7a: Completed with a partial fee -> 422
+def test_api_rule7_completed_with_partial_fee_422(client, unchanged):
+    payload = {**VALID_REPLACE, "status": "Completed"}  # FastAPI, fee 5000
+    _assert_error(client.put(f"/enrollments/{ARUN_ID}", json=payload), 422)
+
+
+# Rule 7b: lowering the fee on a Completed enrollment -> 422
+def test_api_rule7_lower_fee_on_completed_422(client, unchanged):
+    _assert_error(client.patch(f"/enrollments/{RAVI_ID}", json={"fee_paid": 9000}), 422)
+
+
+# Rule 7c: status never changes by itself; the user marks Completed -> 200
+def test_api_rule7_user_marks_completed(client):
+    created = client.post("/enrollments", json={**VALID_CREATE, "fee_paid": 5000}).json()
+    paid = client.patch(f"/enrollments/{created['enrollment_id']}", json={"fee_paid": 10000})
+    assert paid.status_code == 200
+    assert paid.json()["status"] == "Active"
+    marked = client.patch(f"/enrollments/{created['enrollment_id']}", json={"status": "Completed"})
+    assert marked.status_code == 200
+    assert marked.json()["status"] == "Completed"
+
+
+# Rule 7d: Cancelled is not affected by fee changes -> 200
+def test_api_rule7_fee_change_on_cancelled_stays_cancelled(client):
+    assert client.patch(f"/enrollments/{RAVI_ID}", json={"status": "Cancelled"}).status_code == 200
+    response = client.patch(f"/enrollments/{RAVI_ID}", json={"fee_paid": 0})
+    assert response.status_code == 200
+    assert response.json()["status"] == "Cancelled"
+
+
+# Rule 8: Cancelled cannot change back -> 422
+def test_api_rule8_cancelled_is_terminal_422(client, csv_file):
+    assert client.patch(f"/enrollments/{RAVI_ID}", json={"status": "Cancelled"}).status_code == 200
+    original = csv_file.read_bytes()
+    _assert_error(client.patch(f"/enrollments/{RAVI_ID}", json={"status": "Active"}), 422)
+    assert csv_file.read_bytes() == original
+
+
+# Rule 11: a field the body does not define -> 422 naming the field; nothing saved.
+#   Before, it was silently ignored: the misspelled PATCH returned 200 and
+#   changed nothing, and the POST and PUT succeeded without it.
+@pytest.mark.parametrize("method, url, body, field", [
+    ("POST", "/enrollments", {**VALID_CREATE, "status": "Completed"}, "status"),
+    ("PUT", f"/enrollments/{ARUN_ID}", {**VALID_REPLACE, "enrollment_id": ARUN_ID}, "enrollment_id"),
+    ("PATCH", f"/enrollments/{ARUN_ID}", {"Status": "Cancelled"}, "Status"),
+], ids=["post-status", "put-enrollment_id", "patch-misspelled"])
+def test_api_rule11_unknown_field_422(client, unchanged, method, url, body, field):
+    response = client.request(method, url, json=body)
+    assert response.status_code == 422
+    errors = response.json()["detail"]
+    assert [(e["type"], e["loc"]) for e in errors] == [("extra_forbidden", ["body", field])]

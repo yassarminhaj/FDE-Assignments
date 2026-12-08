@@ -1,0 +1,4 @@
+enrollment_id,student_name,email,course,fee_paid,status
+GMM8jvLWEfGfrmjGrMtqfQ,Arun,arun@example.com,Python,12000,Completed
+GMOIIPLWEfGTAWjGrMtqfQ,Meena,meena@example.com,Playwright,15000,Completed
+GMOIevLWEfGS7WjGrMtqfQ,Ravi,ravi@example.com,FastAPI,10000,Completed

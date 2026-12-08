@@ -14,6 +14,59 @@ Typo fixes and rewording that keeps the meaning are not logged.
 
 ---
 
+## 2026-12-08: Request bodies reject unknown fields
+
+- **Type:** Correction
+- **Rules changed:** 11 (new); operations 3 and 4 now refer to it
+- **Decided by:** project owner
+- **Before:** The rules did not say what happens to a field an operation does
+  not accept, and such fields were silently ignored. A `PATCH` with a
+  misspelled `{"Status": "Cancelled"}` returned `200` and changed nothing;
+  `status` in a `POST` body and `enrollment_id` in a `PUT` body were dropped
+  without notice.
+- **After:** A `POST` body may contain only `student_name`, `email`, `course`
+  and `fee_paid`; a `PUT` or `PATCH` body may also contain `status`. Any other
+  field is rejected with `422`, and the error names the field.
+- **Why:** A misspelled field name made a `PATCH` succeed without doing
+  anything, so the client believed the change was saved.
+- **Impact:**
+  - `app/main.py`: `extra="forbid"` on `EnrollmentCreate`, `EnrollmentReplace`
+    and `EnrollmentPatch`. The OpenAPI schema now marks them
+    `additionalProperties: false`.
+  - Plan Step 7: the schemas now reject unknown fields.
+  - Tests: `test_create_schema_has_no_status_field`, which expected `status` to
+    be dropped, is replaced by `test_create_schema_rejects_status`; new
+    `test_schemas_reject_unknown_fields` and
+    `test_api_rule11_unknown_field_422`.
+  - Clients: a record from `GET` can no longer be sent back as-is in a `PUT`;
+    `enrollment_id` must be removed first.
+  - No data change.
+  - Fix journal entry 9.
+
+## 2026-12-08: Length limits on student_name and email
+
+- **Type:** Correction
+- **Rules changed:** 1, 2
+- **Decided by:** project owner
+- **Before:** `student_name` and `email` had no length limit.
+- **After:** `student_name` is at most 100 characters and `email` at most 254.
+  Longer values are rejected with `422`.
+- **Why:** Python's `csv` reader rejects any field over 131,072 characters, but
+  the writer does not. One request with an oversized name or email was saved
+  (`201`), and after that every request, including `DELETE`, failed with `500`
+  until the CSV was edited by hand.
+- **Impact:**
+  - `app/main.py`: `max_length` on the `StudentName` and `Email` types, which
+    all three request schemas use.
+  - Plan Step 7: the field-level checks now list the limits.
+  - Tests: too-long values added to `INVALID_FIELD_VALUES`; new
+    `test_schema_limits_match_rules_doc`,
+    `test_name_and_email_at_max_length_are_allowed` and
+    `test_api_rules1_2_oversized_text_422`;
+    `test_sample_csv_follows_business_rules` checks the limits on the real CSV.
+  - Existing data is within the limits; no data change.
+  - Fix journal entry 8.
+
 ## 2026-12-08: New enrollments always start Active; Completed is set by the user
 
 - **Type:** Correction
