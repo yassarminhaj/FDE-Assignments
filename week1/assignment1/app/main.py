@@ -1,1 +1,160 @@
 """FastAPI application entry point; API routes and request handling belong here."""
+
+import re
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import FastAPI, HTTPException, Request, Response, status
+from fastapi.openapi.docs import get_swagger_ui_html, get_swagger_ui_oauth2_redirect_html
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import AfterValidator, BaseModel, Field, model_validator
+
+from app import enrollment_service as service
+
+FAVICON_PATH = Path(__file__).resolve().parent.parent / "favicon.ico"
+
+# --- Pydantic schemas -------------------------------------------------------
+# Field-level checks only. Course, status and fee-vs-course rules are business
+# rules and live in app/enrollment_service.py.
+
+_EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+def _not_blank(value: str) -> str:
+    if not value.strip():
+        raise ValueError("must not be empty")
+    return value
+
+
+def _valid_email(value: str) -> str:
+    if not _EMAIL_RE.fullmatch(value):
+        raise ValueError("must be a valid email address")
+    return value
+
+
+StudentName = Annotated[str, AfterValidator(_not_blank)]
+Email = Annotated[str, AfterValidator(_valid_email)]
+# strict: reject strings like "5000", floats and booleans; JSON integers only.
+FeePaid = Annotated[int, Field(ge=0, strict=True)]
+
+
+class EnrollmentCreate(BaseModel):
+    """POST body. The API sets enrollment_id and status; they are not accepted here."""
+
+    student_name: StudentName
+    email: Email
+    course: str
+    fee_paid: FeePaid
+
+
+class EnrollmentReplace(BaseModel):
+    """PUT body: every editable field is required."""
+
+    student_name: StudentName
+    email: Email
+    course: str
+    fee_paid: FeePaid
+    status: str
+
+
+class EnrollmentPatch(BaseModel):
+    """PATCH body: every field is optional, but a field that is sent cannot be null."""
+
+    student_name: StudentName | None = None
+    email: Email | None = None
+    course: str | None = None
+    fee_paid: FeePaid | None = None
+    status: str | None = None
+
+    @model_validator(mode="after")
+    def _no_explicit_nulls(self):
+        nulls = [name for name in self.model_fields_set if getattr(self, name) is None]
+        if nulls:
+            raise ValueError(f"fields cannot be null: {', '.join(sorted(nulls))}")
+        return self
+
+
+class Enrollment(BaseModel):
+    """Response body: a full enrollment record."""
+
+    enrollment_id: str
+    student_name: str
+    email: str
+    course: str
+    fee_paid: int
+    status: str
+
+
+# --- App and error mapping --------------------------------------------------
+
+app = FastAPI(title="Student Enrollment API", docs_url=None)
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    if not FAVICON_PATH.is_file():
+        raise HTTPException(status_code=404, detail="favicon.ico not found")
+    return FileResponse(FAVICON_PATH, media_type="image/x-icon")
+
+
+@app.get("/docs", include_in_schema=False)
+def swagger_docs():
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url,
+        title=f"{app.title} - Swagger UI",
+        swagger_favicon_url="/favicon.ico?v=3",
+        oauth2_redirect_url=app.swagger_ui_oauth2_redirect_url,
+        swagger_ui_parameters=app.swagger_ui_parameters,
+    )
+
+
+@app.get("/docs/oauth2-redirect", include_in_schema=False)
+def swagger_ui_redirect():
+    return get_swagger_ui_oauth2_redirect_html()
+
+
+@app.exception_handler(service.EnrollmentNotFound)
+def _not_found(request: Request, exc: service.EnrollmentNotFound):
+    return JSONResponse(status_code=404, content={"detail": f"Enrollment {exc} not found"})
+
+
+@app.exception_handler(service.StorageError)
+def _storage_error(request: Request, exc: service.StorageError):
+    # The underlying message can include file paths, so it is not sent to clients.
+    return JSONResponse(status_code=500, content={"detail": "Enrollment storage is unavailable"})
+
+
+# --- Routes -----------------------------------------------------------------
+# Plain `def` routes: FastAPI runs them in a thread pool, and the service's
+# lock keeps concurrent CSV access safe.
+
+
+@app.get("/enrollments", response_model=list[Enrollment])
+def list_enrollments(course: str | None = None, status: str | None = None, search: str | None = None):
+    return service.list_enrollments(course=course, status=status, search=search)
+
+
+@app.get("/enrollments/{enrollment_id}", response_model=Enrollment)
+def get_enrollment(enrollment_id: str):
+    return service.get_enrollment(enrollment_id)
+
+
+@app.post("/enrollments", response_model=Enrollment, status_code=status.HTTP_201_CREATED)
+def create_enrollment(body: EnrollmentCreate):
+    return service.create_enrollment(body.model_dump())
+
+
+@app.put("/enrollments/{enrollment_id}", response_model=Enrollment)
+def replace_enrollment(enrollment_id: str, body: EnrollmentReplace):
+    return service.replace_enrollment(enrollment_id, body.model_dump())
+
+
+@app.patch("/enrollments/{enrollment_id}", response_model=Enrollment)
+def patch_enrollment(enrollment_id: str, body: EnrollmentPatch):
+    return service.patch_enrollment(enrollment_id, body.model_dump(exclude_unset=True))
+
+
+@app.delete("/enrollments/{enrollment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_enrollment(enrollment_id: str):
+    service.delete_enrollment(enrollment_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

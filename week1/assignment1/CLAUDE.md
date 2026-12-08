@@ -13,6 +13,11 @@ built-in `csv` module only. No database, pandas, or in-memory-only storage.
 - The owner has already decided the open questions. Do not re-ask them.
   The current decisions are recorded in the doc.
 - `docs/plan-of-action.md` is the build plan and tracks progress.
+- `docs/change-log.md` records every change to the meaning of
+  `api-business-rules.md`. When a rule changes, update the rules doc, then add
+  a log entry (newest first) with type, rules changed, before/after, who
+  decided, why, and impact on code, tests, and the plan. Skip typo fixes and
+  rewording that keeps the meaning.
 
 ## Progress tracking
 

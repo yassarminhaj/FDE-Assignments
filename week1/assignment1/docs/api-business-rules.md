@@ -128,20 +128,25 @@ course's total fee and apply the completion rule below.
    for the selected course as listed in rule 3.
 5. `status` in API inputs and CSV records must be one of `Active`, `Completed`,
    or `Cancelled`; reject any other value. The statuses mean:
-   - `Active` — the student has registered but has not yet paid.
-   - `Completed` — the student has paid the full course fee and is enrolled;
-     this does not mean the student has completed the course.
+   - `Active` — the student has registered; the enrollment has not yet been
+     marked `Completed`. `fee_paid` may be anything from 0 up to the full fee.
+   - `Completed` — the student has paid the full course fee and a user has
+     marked the enrollment `Completed`; this does not mean the student has
+     completed the course.
    - `Cancelled` — the enrollment was cancelled and the student received a
      refund.
-6. A new enrollment starts with `status = Active`, unless its `fee_paid` already
-   equals the full course fee, in which case it starts as `Completed`.
-7. The status follows the fee automatically:
-   - When `fee_paid` equals the full course fee, the status becomes `Completed`.
-   - When `fee_paid` drops below the full course fee, a `Completed` enrollment
-     becomes `Active`.
+6. A new enrollment always starts with `status = Active`, even if its
+   `fee_paid` already equals the full course fee.
+7. The status never changes automatically; only a `PUT` or `PATCH` that sets
+   `status` changes it. To mark an enrollment `Completed`, the client calls
+   the API with `status = Completed`.
+   - An enrollment can be `Completed` only while `fee_paid` equals the full
+     course fee. Any request whose result would be a `Completed` enrollment
+     with less than the full fee is rejected with `422 Unprocessable Entity`.
+     This covers setting `status = Completed` with a partial fee, and lowering
+     `fee_paid` (or changing `course`) on a `Completed` enrollment without also
+     changing its status.
    - `Cancelled` is not affected by fee changes.
-   A request that sets `status = Completed` while `fee_paid` is less than the
-   full course fee is rejected with `422 Unprocessable Entity`.
 8. An `Active` or `Completed` enrollment may be changed to `Cancelled`. A
    `Cancelled` enrollment cannot be changed back to `Active` or `Completed`.
 9. Deleting an enrollment permanently removes its row from the CSV.

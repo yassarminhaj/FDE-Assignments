@@ -16,10 +16,14 @@ assignment1/
 ├── data/
 │   └── enrollments.csv
 ├── docs/
-│   └── api-business-rules.md
+│   ├── api-business-rules.md
+│   ├── change-log.md
+│   └── plan-of-action.md
 ├── tests/
 │   └── test_enrollments.py
-└── requirements.txt
+├── favicon.ico
+├── CLAUDE.md
+└── pytest.ini
 ```
 
 - `app/main.py` — FastAPI application, HTTP routes, and Pydantic request and
@@ -28,9 +32,16 @@ assignment1/
   writing.
 - `data/enrollments.csv` — Persistent enrollment records.
 - `tests/test_enrollments.py` — Automated tests for API behavior and rules.
+- `favicon.ico` — Browser and Swagger UI icon, served at `/favicon.ico`.
 - `docs/api-business-rules.md` — Source of truth for API behavior, validations,
-  storage requirements, and unresolved decisions.
-- `requirements.txt` — Python package dependencies.
+  and storage requirements.
+- `docs/change-log.md` — Record of changes to the business rules after
+  implementation started: what changed, why, and what it affected.
+- `docs/plan-of-action.md` — Build plan and progress tracker.
+- `CLAUDE.md` — Working instructions for Claude Code on this project.
+- `pytest.ini` — Test configuration, so `pytest -v` runs from this folder.
+
+Dependencies come from the parent folder's `requirements.txt`.
 
 ## API and implementation details
 

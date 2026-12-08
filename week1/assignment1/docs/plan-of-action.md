@@ -25,29 +25,29 @@ Run them from the `assignment1` folder.
 
 ## Build
 
-- [ ] **Step 4: Storage helpers and ID generator** (`app/enrollment_service.py`)
+- [✔] **Step 4: Storage helpers and ID generator** (`app/enrollment_service.py`)
   - Read all rows and write all rows with `csv.DictReader` and `csv.DictWriter`.
   - Always write the header, including when no rows remain.
   - Generate UUIDv1 IDs and regenerate on collision.
   - Tests: reading the sample file; writing and re-reading; header preserved after deleting the last row; ID format and uniqueness.
 
-- [ ] **Step 5: Read operations** (`app/enrollment_service.py`)
+- [✔] **Step 5: Read operations** (`app/enrollment_service.py`)
   - List with optional `course`, `status`, and `search` filters, combined with AND.
   - Get by ID.
   - Tests: list all; each filter alone; filters combined; search is case-insensitive partial; get existing ID; get missing ID.
 
-- [ ] **Step 6: Write operations** (`app/enrollment_service.py`)
+- [✔] **Step 6: Write operations** (`app/enrollment_service.py`)
   - Create, replace, patch, and delete. Each one writes to CSV before returning.
   - Tests: each operation persists to the CSV; delete removes the row permanently.
 
-- [ ] **Step 7: Pydantic schemas** (`app/main.py`)
+- [✔] **Step 7: Pydantic schemas** (`app/main.py`)
   - Create: `student_name`, `email`, `course`, `fee_paid`. No `status`.
   - Replace: all editable fields, including `status`.
   - Patch: all fields optional.
   - Field-level checks: non-empty name, valid email format, non-negative integer `fee_paid`.
   - Tests: valid and invalid payloads for each schema.
 
-- [ ] **Step 8: Routes** (`app/main.py`)
+- [✔] **Step 8: Routes** (`app/main.py`)
   - `GET /enrollments`, `GET /enrollments/{enrollment_id}`, `POST`, `PUT`, `PATCH`, `DELETE`.
   - Success codes: 201 for create, 200 for replace and patch, 204 for delete.
   - Tests: each route through FastAPI's test client, checking status code and body.
@@ -58,13 +58,13 @@ Run them from the `assignment1` folder.
   - Email unique, case-insensitive, across existing enrollments → 409 on POST, PUT, PATCH.
   - Course must be Python, Playwright, or FastAPI; `fee_paid` must not exceed that course's fee → 422.
   - Status must be `Active`, `Completed`, or `Cancelled` → 422.
-  - Status follows the fee:
-    - Full fee → `Completed`.
-    - Fee reduced below full on a `Completed` enrollment → `Active`.
-    - `Cancelled` is not affected by fee changes.
-  - Explicit `status = Completed` with a partial fee → 422.
+  - Status never changes automatically; only an explicit `status` in PUT or PATCH changes it.
+  - `Completed` requires the full fee: any request whose result is `Completed` with a partial fee → 422
+    (setting `Completed` with a partial fee, or lowering the fee / changing course on a `Completed` enrollment).
+  - `Active` with the full fee is allowed (paid, not yet marked `Completed`).
+  - `Cancelled` is not affected by fee changes.
   - `Cancelled` is terminal: it cannot move back to `Active` or `Completed` → 422.
-  - New enrollment starts `Active`, or `Completed` if created with the full fee.
+  - New enrollment always starts `Active`, even when created with the full fee.
   - PATCH that changes the course revalidates `fee_paid` (supplied or stored) against the new course's fee → 422 if it exceeds.
 
 - [ ] **Step 10: Rule tests** (`tests/test_enrollments.py`)
