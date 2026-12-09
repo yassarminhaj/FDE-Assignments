@@ -23,11 +23,23 @@ class EnrollmentNotFound(Exception):
     """No enrollment has the requested ID. The API maps this to 404."""
 
 
-class DuplicateEmail(Exception):
+class FieldError(Exception):
+    """A rule failed on one field. str() reads as a sentence: "<field> <message>"."""
+
+    def __init__(self, field: str, message: str):
+        super().__init__(f"{field} {message}")
+        self.field = field
+        self.message = message
+
+
+class DuplicateEmail(FieldError):
     """The email already belongs to another enrollment. The API maps this to 409."""
 
+    def __init__(self):
+        super().__init__("email", "is already used by another enrollment")
 
-class RuleViolation(Exception):
+
+class RuleViolation(FieldError):
     """The request breaks a business rule. The API maps this to 422."""
 
 
@@ -188,22 +200,22 @@ def _check_rules(result: dict, current: dict | None, rows: list[dict]) -> None:
     """
     course = result["course"]
     if course not in COURSE_FEES:
-        raise RuleViolation(f"course must be one of: {', '.join(COURSE_FEES)}")
+        raise RuleViolation("course", f"must be one of: {', '.join(COURSE_FEES)}")
     full_fee = COURSE_FEES[course]
     if result["fee_paid"] > full_fee:
-        raise RuleViolation(f"fee_paid cannot exceed the {course} course fee of {full_fee}")
+        raise RuleViolation("fee_paid", f"cannot exceed the {course} course fee of {full_fee}")
     status = result["status"]
     if status not in STATUSES:
-        raise RuleViolation(f"status must be one of: {', '.join(STATUSES)}")
+        raise RuleViolation("status", f"must be one of: {', '.join(STATUSES)}")
     if status == "Completed" and result["fee_paid"] != full_fee:
-        raise RuleViolation(f"status can be Completed only when fee_paid equals the full fee of {full_fee}")
+        raise RuleViolation("status", f"can be Completed only when fee_paid equals the full fee of {full_fee}")
     if current is not None and current["status"] == "Cancelled" and status != "Cancelled":
-        raise RuleViolation("a Cancelled enrollment cannot change status")
+        raise RuleViolation("status", "cannot change once the enrollment is Cancelled")
 
     email = result["email"].casefold()
     for row in rows:
         if row["enrollment_id"] != result["enrollment_id"] and row["email"].casefold() == email:
-            raise DuplicateEmail(f"email {result['email']} is already in use")
+            raise DuplicateEmail()
 
 
 def create_enrollment(data: dict) -> dict:

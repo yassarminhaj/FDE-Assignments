@@ -181,6 +181,22 @@ course's total fee and apply the completion rule below.
     matches, `message` is `N enrollment(s) found`. An empty result is not an
     error, so it is never `404`; `404` is only for a specific enrollment ID
     that does not exist.
+13. Every error response (`404`, `405`, `409`, `422`, `500`) has the same
+    shape: `detail`, one readable sentence, and `errors`, a list of
+    `{field, message}` for the fields involved (empty when no field is to
+    blame). `field` is `body` when the request body as a whole is wrong
+    (missing or not valid JSON). Business-rule errors name their field too.
+    Submitted values are never echoed back in an error.
+
+    ```json
+    {
+      "detail": "2 problems with the request: email must be a valid email address; fee_paid must be a whole number",
+      "errors": [
+        { "field": "email", "message": "must be a valid email address" },
+        { "field": "fee_paid", "message": "must be a whole number" }
+      ]
+    }
+    ```
 
 ## Persistence requirements
 
@@ -198,4 +214,5 @@ course's total fee and apply the completion rule below.
 - Return `422 Unprocessable Entity` for request validation errors and business
   rule violations, including invalid course, fee, or status values.
 - Return `500 Internal Server Error` for CSV storage failures.
-- Use FastAPI's standard JSON error shape with a `detail` field.
+- Use the error shape in rule 13 for every error: a readable `detail`
+  sentence and an `errors` list naming the fields involved.

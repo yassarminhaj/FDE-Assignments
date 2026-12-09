@@ -52,6 +52,7 @@ Run them from the `assignment1` folder.
   - `GET /enrollments`, `GET /enrollments/{enrollment_id}`, `POST`, `PUT`, `PATCH`, `DELETE`.
   - Success codes: 201 for create, 200 for replace and patch, 204 for delete.
   - `GET /enrollments` returns `{count, items, message}`; an empty result is 200 with a "no records" message (rule 12).
+  - Every error returns `{detail, errors}`: a readable sentence plus the fields involved (rule 13).
   - Tests: each route through FastAPI's test client, checking status code and body.
 
 ## Business rules

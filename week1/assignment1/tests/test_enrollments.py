@@ -710,7 +710,7 @@ def test_route_storage_failure_returns_500_without_internals(client, csv_file):
     csv_file.unlink()
     response = client.get("/enrollments")
     assert response.status_code == 500
-    assert response.json() == {"detail": "Enrollment storage is unavailable"}
+    assert response.json() == {"detail": "Enrollment storage is unavailable", "errors": []}
 
 
 def _csv_missing(csv_file, monkeypatch):
@@ -928,23 +928,30 @@ def test_cancelled_cannot_change_back(csv_file, new_status):
 # that nothing was saved.
 
 
-def _assert_error(response, code):
+def _assert_error(response, code, field=None):
+    """Rule 13: detail is a sentence; errors names the field, when there is one."""
     assert response.status_code == code, response.text
-    assert isinstance(response.json()["detail"], str)
+    body = response.json()
+    assert set(body) == {"detail", "errors"}
+    assert isinstance(body["detail"], str)
+    if field is not None:
+        assert [e["field"] for e in body["errors"]] == [field]
+        subject = "Request body" if field == "body" else field
+        assert body["detail"] == f"{subject} {body['errors'][0]['message']}"
 
 
 # Rule 1: student_name cannot be empty -> 422 (schema)
-#   Schema errors use FastAPI's standard shape (detail is a list of errors),
-#   so these check the status code only.
 def test_api_rule1_empty_name_422(client, unchanged):
     response = client.post("/enrollments", json={**VALID_CREATE, "student_name": " "})
-    assert response.status_code == 422
+    _assert_error(response, 422, "student_name")
+    assert response.json()["detail"] == "student_name must not be empty"
 
 
 # Rule 2a: email format -> 422 (schema)
 def test_api_rule2_bad_email_format_422(client, unchanged):
     response = client.patch(f"/enrollments/{ARUN_ID}", json={"email": "arun.example.com"})
-    assert response.status_code == 422
+    _assert_error(response, 422, "email")
+    assert response.json()["detail"] == "email must be a valid email address"
 
 
 # Rules 1 and 2: length limits -> 422 (schema). Without them, an oversized value
@@ -1055,5 +1062,105 @@ def test_api_rule8_cancelled_is_terminal_422(client, csv_file):
 def test_api_rule11_unknown_field_422(client, unchanged, method, url, body, field):
     response = client.request(method, url, json=body)
     assert response.status_code == 422
-    errors = response.json()["detail"]
-    assert [(e["type"], e["loc"]) for e in errors] == [("extra_forbidden", ["body", field])]
+    assert response.json() == {
+        "detail": f"{field} is not an accepted field",
+        "errors": [{"field": field, "message": "is not an accepted field"}],
+    }
+
+
+# --- Rule 13: readable error responses (UAT comment 2) ----------------------
+# Every error is {"detail": "<sentence>", "errors": [{"field", "message"}]}.
+
+from app.main import NAME_MAX_LENGTH  # noqa: E402
+
+
+@pytest.mark.parametrize("body, field, message", [
+    ({k: v for k, v in VALID_CREATE.items() if k != "email"}, "email", "is required"),
+    ({**VALID_CREATE, "fee_paid": "5000"}, "fee_paid", "must be a whole number"),
+    ({**VALID_CREATE, "fee_paid": 50.5}, "fee_paid", "must be a whole number"),
+    ({**VALID_CREATE, "fee_paid": -1}, "fee_paid", "must be 0 or more"),
+    ({**VALID_CREATE, "student_name": 42}, "student_name", "must be text"),
+    ({**VALID_CREATE, "student_name": "x" * (NAME_MAX_LENGTH + 1)}, "student_name",
+     f"must be at most {NAME_MAX_LENGTH} characters"),
+    ({**VALID_CREATE, "id": "x"}, "id", "is not an accepted field"),
+], ids=["missing", "fee-string", "fee-float", "fee-negative", "name-not-text", "name-too-long", "extra"])
+def test_field_check_messages_are_readable(client, unchanged, body, field, message):
+    response = client.post("/enrollments", json=body)
+    _assert_error(response, 422, field)
+    assert response.json()["errors"] == [{"field": field, "message": message}]
+
+
+def test_several_problems_listed_in_one_sentence(client, unchanged):
+    response = client.put(f"/enrollments/{ARUN_ID}", json={"student_name": "A"})
+    assert response.status_code == 422
+    body = response.json()
+    assert [e["field"] for e in body["errors"]] == ["email", "course", "fee_paid", "status"]
+    assert body["detail"] == (
+        "4 problems with the request: email is required; course is required; "
+        "fee_paid is required; status is required"
+    )
+
+
+def test_patch_null_names_the_field(client, unchanged):
+    response = client.patch(f"/enrollments/{ARUN_ID}", json={"fee_paid": None})
+    _assert_error(response, 422, "fee_paid")
+    assert response.json()["detail"] == "fee_paid cannot be null"
+
+
+def test_invalid_json_body(client, unchanged):
+    response = client.patch(
+        f"/enrollments/{ARUN_ID}", content="{bad", headers={"content-type": "application/json"}
+    )
+    _assert_error(response, 422, "body")
+    assert response.json()["detail"] == "Request body is not valid JSON"
+
+
+def test_missing_body(client, unchanged):
+    response = client.post("/enrollments")
+    _assert_error(response, 422, "body")
+    assert response.json()["detail"] == "Request body is required"
+
+
+def test_errors_never_echo_submitted_values(client, unchanged):
+    secret = "Q" * 5000
+    response = client.post("/enrollments", json={**VALID_CREATE, "student_name": secret, "email": secret})
+    assert response.status_code == 422
+    assert "QQQQ" not in response.text
+
+
+@pytest.mark.parametrize("method, url, body, code, field", [
+    ("PATCH", f"/enrollments/{ARUN_ID}", {"course": "Java"}, 422, "course"),
+    ("PATCH", f"/enrollments/{RAVI_ID}", {"fee_paid": 10001}, 422, "fee_paid"),
+    ("PATCH", f"/enrollments/{ARUN_ID}", {"status": "Pending"}, 422, "status"),
+    ("PATCH", f"/enrollments/{RAVI_ID}", {"fee_paid": 9000}, 422, "status"),
+    ("POST", "/enrollments", {**VALID_CREATE, "email": "MEENA@example.com"}, 409, "email"),
+], ids=["course", "fee", "status", "completed-partial-fee", "duplicate-email"])
+def test_business_rule_errors_name_the_field(client, unchanged, method, url, body, code, field):
+    response = client.request(method, url, json=body)
+    _assert_error(response, code, field)
+    assert "MEENA" not in response.text
+
+
+def test_not_found_and_unknown_routes_use_same_shape(client):
+    response = client.get("/enrollments/NO_SUCH_ID")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Enrollment NO_SUCH_ID not found", "errors": []}
+    response = client.get("/no-such-route")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not Found", "errors": []}
+    response = client.post(f"/enrollments/{ARUN_ID}", json={})
+    assert response.status_code == 405
+    assert set(response.json()) == {"detail", "errors"}
+    assert "allow" in response.headers
+
+
+def test_openapi_documents_error_shape(client):
+    spec = client.get("/openapi.json").json()
+    assert "ErrorResponse" in spec["components"]["schemas"]
+    assert "HTTPValidationError" not in spec["components"]["schemas"]
+    for path, operations in spec["paths"].items():
+        for method, operation in operations.items():
+            for code, response in operation["responses"].items():
+                if code.startswith(("4", "5")):
+                    ref = response["content"]["application/json"]["schema"]["$ref"]
+                    assert ref.endswith("/ErrorResponse"), (method, path, code)

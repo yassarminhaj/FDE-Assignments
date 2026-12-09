@@ -14,6 +14,43 @@ Typo fixes and rewording that keeps the meaning are not logged.
 
 ---
 
+## 2026-12-08: Readable error responses with one shape
+
+- **Type:** Correction (from UAT)
+- **Rules changed:** 13 (new); "Error responses" section
+- **Decided by:** project owner
+- **Before:** Errors used FastAPI's standard shape, which differed by cause.
+  Business-rule errors had a readable `detail` string. Field-check errors had
+  `detail` as a list of raw Pydantic entries (`type`, `loc`, `msg`, `input`,
+  `ctx`), with prefixes such as "Value error, ", and echoed the submitted
+  value back, in full even for oversized input. UAT found the `422` on PUT and
+  PATCH unreadable.
+- **After:** Every error is `{"detail": "<sentence>", "errors": [{"field",
+  "message"}]}`. Field-check messages are plain English ("is required", "must
+  be a whole number", "must be at most 100 characters"); business-rule errors
+  name their field; several problems are listed in one sentence. Submitted
+  values are never echoed. Swagger documents `ErrorResponse`, with an
+  example, for every error code on every route.
+- **Why:** UAT comment 2: the `422` response was not readable. Chosen over
+  only tidying the messages, so every error has the same shape before go-live.
+- **Impact:**
+  - `app/main.py`: `ErrorItem` and `ErrorResponse` models; handlers for
+    request validation and HTTP errors (unknown URL, wrong method); all
+    handlers build the response through one helper; OpenAPI's automatic `422`
+    model replaced by `ErrorResponse`. The PATCH "cannot be null" check now
+    runs per field, so the error names the null field.
+  - `app/enrollment_service.py`: `RuleViolation` and `DuplicateEmail` carry a
+    `field` and a `message`; the duplicate-email message no longer repeats the
+    email.
+  - Tests: rule 11 and storage-failure tests read the new shape; rule 1 and
+    2a API tests now check the message; new tests for each message, several
+    problems at once, invalid JSON, missing body, null in PATCH, no echo,
+    field names on business-rule errors, unknown routes, and the OpenAPI
+    schema.
+  - Clients: breaking change; `detail` is always a string, and field-level
+    errors move to `errors`.
+  - No data change.
+
 ## 2026-12-08: List response includes a count and a "no records" message
 
 - **Type:** Correction (from UAT)
