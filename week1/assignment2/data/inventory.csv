@@ -1,0 +1,4 @@
+product_id,product_name,category,unit_price,quantity,reorder_level
+7e9Q4PPQEfGPsGjGrMtqfQ,Keyboard,Accessories,800,15,5
+7fBWL_PQEfGhEmjGrMtqfQ,Mouse,Accessories,450,4,5
+7fBXHvPQEfGN3WjGrMtqfQ,Monitor,Displays,9500,8,2
