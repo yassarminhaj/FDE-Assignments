@@ -1,0 +1,72 @@
+[
+  {
+    "product_id": 1001,
+    "amount": 29.99,
+    "quantity": 150,
+    "review_count": 5,
+    "description": "Wireless over-ear headphones with noise cancellation"
+  },
+  {
+    "product_id": 1002,
+    "amount": 49.95,
+    "quantity": 85,
+    "review_count": 4,
+    "description": "Compact bluetooth speaker with rechargeable battery"
+  },
+  {
+    "product_id": 1003,
+    "amount": 18.50,
+    "quantity": 220,
+    "review_count": 5,
+    "description": "Stainless steel insulated water bottle"
+  },
+  {
+    "product_id": 1004,
+    "amount": 399.00,
+    "quantity": 40,
+    "review_count": 4,
+    "description": "10-inch Android tablet with 64 GB storage"
+  },
+  {
+    "product_id": 1005,
+    "amount": 24.75,
+    "quantity": 175,
+    "review_count": 3,
+    "description": "Adjustable ergonomic laptop stand"
+  },
+  {
+    "product_id": 1006,
+    "amount": 79.99,
+    "quantity": 65,
+    "review_count": 4,
+    "description": "Smart fitness watch with heart rate monitor"
+  },
+  {
+    "product_id": 1007,
+    "amount": 12.25,
+    "quantity": 300,
+    "review_count": 3,
+    "description": "Reusable silicone food storage bags"
+  },
+  {
+    "product_id": 1008,
+    "amount": 159.49,
+    "quantity": 25,
+    "review_count": 5,
+    "description": "Cordless handheld vacuum cleaner"
+  },
+  {
+    "product_id": 1009,
+    "amount": 35.00,
+    "quantity": 110,
+    "review_count": 4,
+    "description": "LED desk lamp with adjustable brightness"
+  },
+  {
+    "product_id": 1010,
+    "amount": 8.99,
+    "quantity": 500,
+    "review_count": null,
+    "description": "Set of three microfiber cleaning cloths"
+  }
+]
