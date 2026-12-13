@@ -6,8 +6,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from pydantic import TypeAdapter
-
-from .models import Invoice, InvoiceAddress
+from models import Invoice, InvoiceAddress
 
 INVOICES_PATH = Path(__file__).resolve().parent / "data" / "invoices.json"
 _INVOICE_LIST = TypeAdapter(list[Invoice])

@@ -2,8 +2,8 @@
 
 from fastapi import FastAPI, HTTPException, status
 
-from .models import Invoice, InvoiceAddress
-from .services import create_invoice, get_address_by_invoice_id
+from models import Invoice, InvoiceAddress
+from services import create_invoice, get_address_by_invoice_id
 
 app = FastAPI(title="Invoice API")
 
