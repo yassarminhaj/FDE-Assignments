@@ -4,3 +4,5 @@ pydantic
 requests
 pytest
 httpx
+psycopg[binary]
+python-dotenv
