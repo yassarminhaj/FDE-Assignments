@@ -1,0 +1,93 @@
+[
+  {
+    "id": 1,
+    "employee": "Asha Raman",
+    "category": "TRAVEL",
+    "amount": 4200.0,
+    "status": "PENDING"
+  },
+  {
+    "id": 2,
+    "employee": "Brian Cole",
+    "category": "MEALS",
+    "amount": 850.5,
+    "status": "PENDING"
+  },
+  {
+    "id": 3,
+    "employee": "Chitra Devi",
+    "category": "EQUIPMENT",
+    "amount": 5000.0,
+    "status": "PENDING"
+  },
+  {
+    "id": 4,
+    "employee": "Dev Patel",
+    "category": "TRAINING",
+    "amount": 10000.0,
+    "status": "PENDING"
+  },
+  {
+    "id": 5,
+    "employee": "Elena Ruiz",
+    "category": "TRAVEL",
+    "amount": 52000.0,
+    "status": "PENDING"
+  },
+  {
+    "id": 6,
+    "employee": "Farid Khan",
+    "category": "EQUIPMENT",
+    "amount": 4999.99,
+    "status": "PENDING"
+  },
+  {
+    "id": 7,
+    "employee": null,
+    "category": "MEALS",
+    "amount": 1200.0,
+    "status": "PENDING"
+  },
+  {
+    "id": 8,
+    "employee": "Gita Menon",
+    "category": "TRAINING",
+    "amount": 50000.0,
+    "status": "PENDING"
+  },
+  {
+    "id": 11,
+    "employee": "Jon Park",
+    "category": "EQUIPMENT",
+    "amount": 75000.0,
+    "status": "PENDING"
+  },
+  {
+    "id": 12,
+    "employee": "Kavya Nair",
+    "category": "MEALS",
+    "amount": 300.0,
+    "status": "PENDING"
+  },
+  {
+    "id": 13,
+    "employee": "Liam Chen",
+    "category": "TRAINING",
+    "amount": 9999.99,
+    "status": "PENDING"
+  },
+  {
+    "id": 14,
+    "employee": "Maya Iyer",
+    "category": "TRAVEL",
+    "amount": 15000.0,
+    "status": "PENDING"
+  },
+  {
+    "id": 15,
+    "employee": "Noah Fox",
+    "category": "EQUIPMENT",
+    "amount": 12000.0,
+    "status": "PENDING"
+  }
+]
