@@ -8,10 +8,17 @@ app = FastAPI()
 
 
 @app.get("/expenses", response_model=list[ExpenseWithApproval])
-def list_expenses():
-    """Return every expense with its approval decision added."""
+def list_expenses(approval: str | None = None):
+    """Return expenses with their approval decision, optionally filtered by approval."""
     expenses = repository.get_all_expenses()
-    return [services.with_approval(e) for e in expenses]
+    expenses_with_approval = [services.with_approval(e) for e in expenses]
+    if approval is not None:
+        expenses_with_approval = [
+            expense
+            for expense in expenses_with_approval
+            if expense["approval"] == approval
+        ]
+    return expenses_with_approval
 
 
 @app.get("/expenses/{expense_id}", response_model=ExpenseWithApproval)
