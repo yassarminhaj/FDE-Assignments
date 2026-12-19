@@ -1,0 +1,31 @@
+12/19/2026 3:52 PM • 
+Activity 1 
+
+1) Create list of variables related to healthcare patient data 
+string, number, boolean, null (or) and print typeof 
+2) Create a object and array of objects for patient information
+
+patient -> id, age, name, email, address (street, city, zipcode), phone
+
+-- 10 minutes (max)
+
+Activity 2
+
+1) Create an interface for a Patient with properties like 
+patientId, name, age, and medicalHistory --> another nested.
+// medicalHistory --> type (string, fromWhen (Date), familyHistory (boolean)
+2) Create a function to add a new patient to an array of patients.
+3) Create a function to display the details of all patients.
+a) Use a for loop to iterate through the array of patients and display their details. 
+b) Use an if statement to check if the patient's age is above 60 and display a message indicating that they are a senior citizen.
+4) Another function: Use a switch statement to categorize patients based on their medical history (e.g., "Diabetes", "Hypertension", "None").
+
+Optional
+5) Another function and use a while loop to allow the user to add multiple patients until they choose to stop.
+
+Activity 3:
+
+1) Start your last week uvicorn server - homework / classwork that has multiple api call
+2) Call the GET request using fetch to retrieve the single or multiple invoices and validate the response format using interface
+
+// Max: 10 - 15 minutes
