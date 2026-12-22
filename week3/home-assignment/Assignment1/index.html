@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Invoices - SRX</title>
+  <link rel="stylesheet" href="css/milligram.css">
+  <style>
+    .invoice-link { font-weight: 600; }
+    #invoice-menu {
+      position: absolute;
+      z-index: 10;
+      min-width: 110px;
+      padding: 0.4rem 0;
+      background: #fff;
+      border: 1px solid #d1d1d1;
+      border-radius: 0.4rem;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+    #invoice-menu[hidden] { display: none; }
+    #invoice-menu button {
+      display: block;
+      width: 100%;
+      height: auto;
+      margin: 0;
+      padding: 0.6rem 1.4rem;
+      border: 0;
+      border-radius: 0;
+      background: none;
+      color: #606c76;
+      font-size: 1.3rem;
+      line-height: 1.4;
+      letter-spacing: normal;
+      text-align: left;
+      text-transform: none;
+    }
+    #invoice-menu button:hover,
+    #invoice-menu button:focus { background: #f4f5f6; outline: none; }
+    #invoice-menu button.danger { color: #d32f2f; }
+
+    /* Inline row editing */
+    tr.editing { background: #f9f6ff; }
+    tr.editing td input,
+    tr.editing td select {
+      min-width: 9rem;
+      height: 3.2rem;
+      margin: 0;
+      padding: 0.3rem 0.8rem;
+    }
+    .row-actions { display: block; margin-top: 0.6rem; white-space: nowrap; }
+    .row-actions button { margin: 0 0.4rem 0 0; }
+  </style>
+</head>
+<body>
+  <main class="container">
+  <h1>Invoice Management</h1>
+
+  <section id="add-invoice-section">
+    <h3>Add New Invoice</h3>
+    <form id="invoice-form">
+      <div class="row">
+        <div class="column">
+          <label for="invoice-id">Invoice ID</label>
+          <input type="number" id="invoice-id" name="invoice_id" min="1" step="1" required>
+        </div>
+        <div class="column">
+          <label for="invoice-product">Product</label>
+          <select id="invoice-product" name="product" required>
+            <option value="Flights">Flights</option>
+            <option value="Hotels">Hotels</option>
+            <option value="Visa">Visa</option>
+            <option value="Ancelleries">Ancelleries</option>
+          </select>
+        </div>
+        <div class="column">
+          <label for="invoice-amount">Amount</label>
+          <input type="number" id="invoice-amount" name="amount" min="0.01" step="0.01" required>
+        </div>
+      </div>
+      <div class="row">
+        <div class="column">
+          <label for="invoice-date">Date</label>
+          <input type="date" id="invoice-date" name="date">
+        </div>
+        <div class="column">
+          <label for="invoice-status">Status</label>
+          <select id="invoice-status" name="status">
+            <option value="UNPAID">UNPAID</option>
+            <option value="PAID">PAID</option>
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="button-primary">Add Invoice</button>
+      <p id="form-message" role="status"></p>
+    </form>
+  </section>
+
+  <h3>Invoices Summary</h3>
+  <section id="invoices-section">
+    <div class="table-container">
+      <table id="invoices-table">
+        <thead>
+          <tr>
+            <th>Invoice ID</th>
+            <th>Product</th>
+            <th>Amount</th>
+            <th>Date</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="invoices-body">
+          <!-- Rows will be rendered here once the API is wired -->
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  </main>
+
+  <!-- Shared popover: repositioned under whichever invoice ID is clicked -->
+  <div id="invoice-menu" role="menu" hidden>
+    <button type="button" role="menuitem" data-action="edit">Edit</button>
+    <button type="button" role="menuitem" data-action="delete" class="danger">Delete</button>
+  </div>
+
+  <script>
+    const API_URL = "http://127.0.0.1:8000/invoices";
+
+    async function loadInvoices() {
+      const tbody = document.getElementById("invoices-body");
+      try {
+        const response = await fetch(API_URL);
+        if (!response.ok) {
+          throw new Error(`Request failed with status ${response.status}`);
+        }
+        const invoices = await response.json();
+
+        tbody.replaceChildren();
+        for (const invoice of invoices) {
+          const row = document.createElement("tr");
+          // First cell: the ID is a link that opens the Edit/Delete menu.
+          const idCell = document.createElement("td");
+          const link = document.createElement("a");
+          link.href = "#";
+          link.className = "invoice-link";
+          link.dataset.id = invoice.invoice_id;
+          link.setAttribute("aria-haspopup", "menu");
+          link.textContent = invoice.invoice_id;
+          idCell.appendChild(link);
+          row.appendChild(idCell);
+
+          const fields = {
+            product: invoice.product,
+            amount: invoice.amount,
+            date: invoice.date ?? "",
+            status: invoice.status,
+          };
+          for (const [field, value] of Object.entries(fields)) {
+            const cell = document.createElement("td");
+            cell.dataset.field = field; // lets the Edit action find each cell
+            cell.textContent = value;
+            row.appendChild(cell);
+          }
+          tbody.appendChild(row);
+        }
+      } catch (error) {
+        console.error("Failed to load invoices:", error);
+      }
+    }
+
+    // Called when the "Add Invoice" button is clicked (the form's submit event),
+    // so the browser's required/min validation runs before this does.
+    async function addInvoice(event) {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const message = document.getElementById("form-message");
+      const data = new FormData(form);
+
+      // The date input yields YYYY-MM-DD; the API expects DD-MM-YYYY.
+      const rawDate = data.get("date");
+      const date = rawDate ? rawDate.split("-").reverse().join("-") : null;
+
+      const payload = {
+        invoice_id: Number(data.get("invoice_id")),
+        product: data.get("product"),
+        amount: Number(data.get("amount")),
+        date,
+        status: data.get("status"),
+      };
+
+      try {
+        const response = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          const detail = Array.isArray(error.detail)
+            ? error.detail.map((d) => d.msg).join("; ")
+            : error.detail;
+          throw new Error(detail || `Request failed with status ${response.status}`);
+        }
+        message.textContent = "Invoice added.";
+        form.reset();
+        await loadInvoices();
+      } catch (error) {
+        message.textContent = `Could not add invoice: ${error.message}`;
+      }
+    }
+
+    document.getElementById("invoice-form").addEventListener("submit", addInvoice);
+
+    // ---- Invoice ID popover menu (UI only; Edit/Delete are not wired yet) ----
+    const menu = document.getElementById("invoice-menu");
+    let menuInvoiceId = null;
+    let menuTrigger = null;
+
+    function closeMenu() {
+      menu.hidden = true;
+      menuInvoiceId = null;
+      menuTrigger = null;
+    }
+
+    function openMenu(link) {
+      // Clicking the same ID again toggles the menu closed.
+      if (menuTrigger === link && !menu.hidden) {
+        closeMenu();
+        return;
+      }
+      menuInvoiceId = link.dataset.id;
+      menuTrigger = link;
+      const rect = link.getBoundingClientRect();
+      menu.style.top = `${rect.bottom + window.scrollY + 4}px`;
+      menu.style.left = `${rect.left + window.scrollX}px`;
+      menu.hidden = false;
+      menu.querySelector("button").focus();
+    }
+
+    document.getElementById("invoices-body").addEventListener("click", (event) => {
+      const link = event.target.closest(".invoice-link");
+      if (!link) return;
+      event.preventDefault();
+      event.stopPropagation(); // keep the outside-click handler below from closing it
+      openMenu(link);
+    });
+
+    menu.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-action]");
+      if (!button) return;
+      const row = menuTrigger.closest("tr");
+      const action = button.dataset.action;
+      const id = menuInvoiceId;
+      closeMenu();
+      if (action === "edit") {
+        startEdit(row);
+      } else {
+        deleteInvoice(id);
+      }
+    });
+
+    async function deleteInvoice(id) {
+      const message = document.getElementById("form-message");
+      if (!confirm(`Delete invoice ${id}? This cannot be undone.`)) return;
+
+      try {
+        const response = await fetch(`${API_URL}/${id}`, { method: "DELETE" });
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          throw new Error(error.detail || `Request failed with status ${response.status}`);
+        }
+        message.textContent = `Invoice ${id} deleted.`;
+        await loadInvoices();
+      } catch (error) {
+        message.textContent = `Could not delete invoice ${id}: ${error.message}`;
+      }
+    }
+
+    // ---- Inline row editing (UI only; Save updates the row locally, no API call yet) ----
+    // The API shows dates as DD-MM-YYYY, but <input type="date"> needs YYYY-MM-DD.
+    const flipDate = (value) => (value ? value.split("-").reverse().join("-") : "");
+
+    function startEdit(row) {
+      const already = document.querySelector("tr.editing");
+      if (already) cancelEdit(already); // only one row is editable at a time
+
+      row.classList.add("editing");
+      row._original = {};
+
+      for (const cell of row.querySelectorAll("td[data-field]")) {
+        const field = cell.dataset.field;
+        const value = cell.textContent;
+        row._original[field] = value;
+
+        let input;
+        if (field === "product" || field === "status") {
+          // Reuse the add-form's dropdown so the options always match.
+          input = document.getElementById(`invoice-${field}`).cloneNode(true);
+          input.removeAttribute("id");
+          input.value = value;
+        } else {
+          input = document.createElement("input");
+          if (field === "amount") {
+            input.type = "number";
+            input.min = "0.01";
+            input.step = "0.01";
+            input.required = true;
+            input.value = value;
+          } else {
+            input.type = "date";
+            input.value = flipDate(value);
+          }
+        }
+        input.name = field;
+        input.setAttribute("aria-label", field);
+        cell.replaceChildren(input);
+      }
+
+      const actions = document.createElement("span");
+      actions.className = "row-actions";
+      actions.innerHTML =
+        '<button type="button" class="button button-small" data-row-action="save">Save</button>' +
+        '<button type="button" class="button button-small button-outline" data-row-action="cancel">Cancel</button>';
+      row.firstElementChild.appendChild(actions);
+      row.querySelector("input, select").focus();
+    }
+
+    // Put plain text back in the cells and drop the Save/Cancel buttons.
+    function finishEdit(row, values) {
+      for (const cell of row.querySelectorAll("td[data-field]")) {
+        cell.textContent = values[cell.dataset.field];
+      }
+      row.querySelector(".row-actions").remove();
+      row.classList.remove("editing");
+      delete row._original;
+    }
+
+    function cancelEdit(row) {
+      finishEdit(row, row._original);
+    }
+
+    // Sends the edited values to PATCH /invoices/{id} (the backend has no PUT route),
+    // then reloads the table so it shows what the server actually stored.
+    async function saveEdit(row) {
+      const values = {};
+      for (const input of row.querySelectorAll("td[data-field] input, td[data-field] select")) {
+        if (!input.reportValidity()) return; // e.g. amount empty or below 0.01
+        values[input.name] = input.value;
+      }
+
+      const id = row.querySelector(".invoice-link").dataset.id;
+      const message = document.getElementById("form-message");
+      const saveButton = row.querySelector('[data-row-action="save"]');
+
+      // Compare each field with what the row showed before editing; send only the differences.
+      // Both sides are normalised first (amount as a number, date as DD-MM-YYYY).
+      const original = row._original;
+      const payload = {};
+      if (values.product !== original.product) payload.product = values.product;
+      if (Number(values.amount) !== Number(original.amount)) payload.amount = Number(values.amount);
+      if (flipDate(values.date) !== original.date) payload.date = values.date ? flipDate(values.date) : null; // API wants DD-MM-YYYY
+      if (values.status !== original.status) payload.status = values.status;
+
+      // Nothing changed: skip the request (the API rejects an empty PATCH body anyway).
+      if (Object.keys(payload).length === 0) {
+        message.textContent = `No changes to invoice ${id}.`;
+        cancelEdit(row);
+        return;
+      }
+
+      saveButton.disabled = true;
+      try {
+        const response = await fetch(`${API_URL}/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          const detail = Array.isArray(error.detail)
+            ? error.detail.map((d) => d.msg).join("; ")
+            : error.detail;
+          throw new Error(detail || `Request failed with status ${response.status}`);
+        }
+        message.textContent = `Invoice ${id} updated.`;
+        await loadInvoices(); // re-renders the rows, which also ends edit mode
+      } catch (error) {
+        // Stay in edit mode so the user can fix the value and retry.
+        message.textContent = `Could not update invoice ${id}: ${error.message}`;
+        saveButton.disabled = false;
+      }
+    }
+
+    document.getElementById("invoices-body").addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-row-action]");
+      if (!button) return;
+      const row = button.closest("tr");
+      if (button.dataset.rowAction === "save") saveEdit(row);
+      else cancelEdit(row);
+    });
+
+    // Close on outside click, Esc, or scroll/resize (the menu is anchored to a fixed spot).
+    document.addEventListener("click", (event) => {
+      if (!menu.hidden && !menu.contains(event.target)) closeMenu();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !menu.hidden) {
+        const trigger = menuTrigger;
+        closeMenu();
+        trigger?.focus();
+      }
+    });
+    window.addEventListener("resize", closeMenu);
+
+    loadInvoices();
+  </script>
+</body>
+</html>
