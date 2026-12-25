@@ -11,8 +11,9 @@ interface ApiMeal {
   strArea: string | null;
   strMealThumb: string | null;
   strInstructions: string | null;
-  // TODO: describe strIngredient1..20 and strMeasure1..20 (no `any`).
-  // Hint: look up "template literal index signatures".
+  // strIngredient1..20 and strMeasure1..20. Unused slots are "", spaces or null.
+  [key: `strIngredient${number}`]: string | null | undefined;
+  [key: `strMeasure${number}`]: string | null | undefined;
 }
 
 // One meal as our page uses it.
@@ -26,14 +27,30 @@ interface Meal {
   ingredients: string[];
 }
 
-// TODO: finish this type. Remember that `meals` can be null.
+// The API sends `meals: null`, not an empty list, when nothing matches.
 interface MealsResponse {
-  meals: unknown;
+  meals: ApiMeal[] | null;
 }
 
 function toMeal(raw: ApiMeal): Meal {
-  // TODO: loop over the 20 slots and skip empty or whitespace-only ones.
-  throw new Error("TODO Part 2: toMeal");
+  const ingredients: string[] = [];
+  for (let slot = 1; slot <= 20; slot++) {
+    const ingredient = raw[`strIngredient${slot}`]?.trim();
+    if (!ingredient) continue;
+
+    const measure = raw[`strMeasure${slot}`]?.trim();
+    ingredients.push(measure ? `${measure} ${ingredient}` : ingredient);
+  }
+
+  return {
+    id: raw.idMeal,
+    name: raw.strMeal,
+    category: raw.strCategory ?? "",
+    area: raw.strArea ?? "",
+    thumbnail: raw.strMealThumb ?? "",
+    instructions: raw.strInstructions ?? "",
+    ingredients,
+  };
 }
 
 // ---------- Part 3: fetching (GET) ----------
