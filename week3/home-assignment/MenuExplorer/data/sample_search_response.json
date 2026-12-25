@@ -1,0 +1,22 @@
+{
+  "meals": [
+    {
+      "idMeal": "99001",
+      "strMeal": "Garlic Butter Chicken",
+      "strCategory": "Chicken",
+      "strArea": "French",
+      "strMealThumb": "https://www.themealdb.com/images/media/meals/sample.jpg",
+      "strInstructions": "Melt the butter. Fry the garlic, then cook the chicken until done.",
+      "strIngredient1": "garlic",
+      "strIngredient2": "chicken breast",
+      "strIngredient3": "butter",
+      "strIngredient4": "  ",
+      "strIngredient5": null,
+      "strMeasure1": "3 cloves",
+      "strMeasure2": "500g",
+      "strMeasure3": "2 tbsp",
+      "strMeasure4": "",
+      "strMeasure5": null
+    }
+  ]
+}

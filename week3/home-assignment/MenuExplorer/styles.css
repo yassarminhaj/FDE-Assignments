@@ -1,0 +1,216 @@
+:root {
+  --color-bg: #faf7f2;
+  --color-surface: #ffffff;
+  --color-text: #222222;
+  --color-accent: #b4451f;
+  --color-border: #e3ddd3;
+  --space: 1rem;
+  --radius: 8px;
+}
+
+/* ---------- Base ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.5;
+}
+
+/* ---------- Header and search ---------- */
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space);
+  padding: var(--space) calc(var(--space) * 2);
+  background: var(--color-surface);
+  border-bottom: 3px solid var(--color-accent);
+}
+
+h1 {
+  margin: 0;
+  color: var(--color-accent);
+}
+
+#search-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space);
+  padding: var(--space);
+  background: var(--color-bg);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 12px rgba(23, 22, 21, 0.12);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.search-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+input,
+select,
+button {
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+input,
+select {
+  background: var(--color-surface);
+  color: var(--color-text);
+  min-width: 0;
+}
+
+/* ---------- Buttons ---------- */
+
+button {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-surface);
+  cursor: pointer;
+}
+
+button.secondary {
+  background: var(--color-surface);
+  color: var(--color-accent);
+}
+
+button:hover {
+  filter: brightness(0.9);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 1px solid var(--color-text);
+  outline-offset: 0px;
+}
+
+/* ---------- Layout ---------- */
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  align-items: start;
+  gap: var(--space);
+  max-width: 75rem;
+  margin: 0 auto;
+  padding: var(--space) calc(var(--space) * 2);
+}
+
+#status {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* ---------- Results grid and cards ---------- */
+
+#results {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: var(--space);
+}
+
+.card h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.card-meta {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.card-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+
+/* ---------- My menu panel ---------- */
+
+.menu-panel {
+  padding: var(--space);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.menu-panel h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+#my-menu {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+}
+
+/* ---------- Phone width ---------- */
+
+@media (max-width: 40rem) {
+  header,
+  main {
+    padding: var(--space);
+  }
+
+  #search-form,
+  .field {
+    width: 100%;
+  }
+
+  .search-row input {
+    flex: 1;
+  }
+
+  main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

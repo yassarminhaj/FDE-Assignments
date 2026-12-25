@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Menu Explorer</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Menu Explorer</h1>
+    <form id="search-form" role="search">
+      <div class="field field-search">
+        <label for="search-input">Search dishes</label>
+        <div class="search-row">
+          <input id="search-input" type="search" placeholder="e.g. chicken" autocomplete="off">
+          <button type="submit">Search</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="category-select">Category</label>
+        <select id="category-select">
+          <option value="">Choose a category</option>
+        </select>
+      </div>
+    </form>
+  </header>
+
+  <main>
+    <p id="status" role="status"></p>
+
+    <section id="results" aria-label="Search results">
+      <!-- Hand-written sample card for Part 1. renderMeals() (Part 4) replaces it. -->
+      <article class="card">
+        <img src="https://www.themealdb.com/images/media/meals/wyxwsp1486979827.jpg" alt="Chicken Handi">
+        <div class="card-body">
+          <h2>Chicken Handi</h2>
+          <p class="card-meta">Chicken &middot; India</p>
+          <div class="card-actions">
+            <button type="button">Save</button>
+            <button type="button" class="secondary">Details</button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <aside class="menu-panel" aria-labelledby="menu-title">
+      <h2 id="menu-title">My menu</h2>
+      <ul id="my-menu"></ul>
+    </aside>
+  </main>
+
+  <!-- TODO Part 4: the detail view (a <dialog id="details"> works well) -->
+
+  <script type="module" src="dist/app.js"></script>
+</body>
+</html>
