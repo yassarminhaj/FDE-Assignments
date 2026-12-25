@@ -32,6 +32,16 @@ interface MealsResponse {
   meals: ApiMeal[] | null;
 }
 
+// filter.php sends only these three fields for each meal.
+interface FilterResponse {
+  meals: Pick<ApiMeal, "idMeal" | "strMeal" | "strMealThumb">[] | null;
+}
+
+// list.php?c=list uses the same `meals` key, but each entry is only a category name.
+interface CategoriesResponse {
+  meals: { strCategory: string }[] | null;
+}
+
 function toMeal(raw: ApiMeal): Meal {
   const ingredients: string[] = [];
   for (let slot = 1; slot <= 20; slot++) {
@@ -56,17 +66,56 @@ function toMeal(raw: ApiMeal): Meal {
 // ---------- Part 3: fetching (GET) ----------
 
 async function searchMeals(term: string): Promise<Meal[]> {
-  // TODO: encodeURIComponent, fetch, check response.ok, handle meals: null.
-  throw new Error("TODO Part 3: searchMeals");
+  const response = await fetch(`${API_URL}/search.php?s=${encodeURIComponent(term)}`);
+  // fetch only rejects on network failure, so HTTP errors are checked here.
+  if (!response.ok) {
+    throw new Error(`Search failed with status ${response.status}`);
+  }
+
+  const data: MealsResponse = await response.json();
+  return data.meals?.map(toMeal) ?? [];
 }
 
 async function loadCategories(): Promise<void> {
-  // TODO: list.php?c=list, then fill #category-select.
+  try {
+    const response = await fetch(`${API_URL}/list.php?c=list`);
+    if (!response.ok) {
+      throw new Error(`Category list failed with status ${response.status}`);
+    }
+
+    const data: CategoriesResponse = await response.json();
+    const select = document.querySelector<HTMLSelectElement>("#category-select");
+    if (!select) return;
+
+    for (const { strCategory } of data.meals ?? []) {
+      select.add(new Option(strCategory, strCategory));
+    }
+  } catch (error) {
+    console.error(error);
+    setStatus("Could not load categories. Please refresh the page.");
+  }
 }
 
 async function mealsByCategory(category: string): Promise<Meal[]> {
-  // TODO: filter.php returns only id, name and thumbnail.
-  throw new Error("TODO Part 3: mealsByCategory");
+  const response = await fetch(`${API_URL}/filter.php?c=${encodeURIComponent(category)}`);
+  if (!response.ok) {
+    throw new Error(`Category filter failed with status ${response.status}`);
+  }
+
+  const data: FilterResponse = await response.json();
+  // filter.php returns only id, name and thumbnail. The category is the one we
+  // asked for; the other fields stay empty to avoid one extra request per meal.
+  return (
+    data.meals?.map((raw) => ({
+      id: raw.idMeal,
+      name: raw.strMeal,
+      category,
+      area: "",
+      thumbnail: raw.strMealThumb ?? "",
+      instructions: "",
+      ingredients: [],
+    })) ?? []
+  );
 }
 
 // ---------- Part 4: rendering and states ----------
@@ -95,3 +144,7 @@ async function loadMenu(): Promise<void> {
 
 // TODO: listeners for the search form, the category select,
 // and ONE delegated click listener on #results.
+
+// ---------- Page load ----------
+
+loadCategories();
