@@ -29,20 +29,7 @@
   <main>
     <p id="status" role="status"></p>
 
-    <section id="results" aria-label="Search results">
-      <!-- Hand-written sample card for Part 1. renderMeals() (Part 4) replaces it. -->
-      <article class="card">
-        <img src="https://www.themealdb.com/images/media/meals/wyxwsp1486979827.jpg" alt="Chicken Handi">
-        <div class="card-body">
-          <h2>Chicken Handi</h2>
-          <p class="card-meta">Chicken &middot; India</p>
-          <div class="card-actions">
-            <button type="button">Save</button>
-            <button type="button" class="secondary">Details</button>
-          </div>
-        </div>
-      </article>
-    </section>
+    <section id="results" aria-label="Search results"></section>
 
     <aside class="menu-panel" aria-labelledby="menu-title">
       <h2 id="menu-title">My menu</h2>
@@ -50,7 +37,15 @@
     </aside>
   </main>
 
-  <!-- TODO Part 4: the detail view (a <dialog id="details"> works well) -->
+  <p id="save-message" role="status"></p>
+
+  <dialog id="details" aria-labelledby="details-title">
+    <h2 id="details-title"></h2>
+    <div id="details-body"></div>
+    <form method="dialog">
+      <button>Close</button>
+    </form>
+  </dialog>
 
   <script type="module" src="dist/app.js"></script>
 </body>
